@@ -1,0 +1,3 @@
+# Auto-requests a review from the other author on every PR.
+# Add Julian and Shivam here once they are repo collaborators (CODEOWNERS ignores users without write access).
+* @chayanonkitkana @LiBearden
