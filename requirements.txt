@@ -1,0 +1,12 @@
+# Versions below are the ones the pipeline was developed and tested with (CPU torch on macOS).
+# On Colab use the preinstalled CUDA torch; pip install -r requirements.txt will keep it if the pin is satisfied
+# or upgrade it; if that is a problem, install the other lines without torch.
+torch==2.15.0
+transformers==5.24.0
+peft==0.22.0
+accelerate==1.16.0
+numpy==2.4.6
+PyYAML==6.0.4
+pytest==9.2.0
+# Optional (GPU only, faster teacher generation / evaluation with backend: vllm). Not installed here:
+# vllm

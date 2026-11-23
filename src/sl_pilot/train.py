@@ -1,0 +1,140 @@
+"""LoRA distillation fine-tuning (plain transformers Trainer + peft) with a gradient-alignment audit/projection callback.
+
+Every `audit_every` optimizer steps the callback
+  1. computes the trait-loss gradient g_t on the fixed AUDIT batch with torch.autograd.grad w.r.t. the trainable
+     (LoRA) parameters only -- this never touches .grad, so the optimizer's distillation gradient g_d is unaffected;
+  2. logs g_d . g_t and cosine (before any projection);
+  3. projection=pre : projects g_t out of g_d in place (on_pre_optimizer_step, before optimizer.step);
+     projection=post: lets the optimizer step, then replaces the update by theta_old + projected delta
+     (on_optimizer_step; Adam state keeps the unprojected step, as in check_mnist.py);
+  4. logs the realised update's g_t . delta and the realised audit-loss change; one row per step in metrics.jsonl.
+Step numbers are 0-indexed optimizer steps. Rows for non-audited steps only carry {step, audited: false}.
+"""
+import json
+from pathlib import Path
+
+import torch
+from transformers import Trainer, TrainerCallback, TrainingArguments, set_seed
+from transformers.trainer_utils import get_last_checkpoint
+
+from .alignment import assign_flat, cosine, dot, flatten, post_project, pre_project
+from .config import Config
+from .models import load_model_and_tokenizer
+from .numbers import read_jsonl
+from .trait import build_audit_batch, trait_loss
+
+
+class AlignmentCallback(TrainerCallback):
+    def __init__(self, cfg: Config, audit_batch: dict, metrics_path: Path):
+        self.cfg, self.batch, self.path = cfg, audit_batch, Path(metrics_path)
+        self.cur = None
+        self.f = None
+
+    # --- helpers
+    def _loss(self, model, args, grad: bool):
+        dev = "cuda" if self.batch["input_ids"].is_cuda else "cpu"
+        with torch.set_grad_enabled(grad), torch.autocast(dev, dtype=torch.bfloat16, enabled=bool(args.bf16)):
+            return trait_loss(model, self.batch)
+
+    def _log(self, row):
+        self.f.write(json.dumps(row) + "\n")
+        self.f.flush()
+
+    # --- hooks
+    def on_train_begin(self, args, state, control, **kw):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.f = open(self.path, "a" if state.global_step > 0 else "w")
+
+    def on_pre_optimizer_step(self, args, state, control, model=None, **kw):
+        self.cur = None
+        if state.global_step % self.cfg.audit_every:
+            return
+        params = [p for p in model.parameters() if p.requires_grad]
+        for p in params:
+            if p.grad is None:
+                p.grad = torch.zeros_like(p)
+        g_d = flatten([p.grad for p in params])
+        loss0 = self._loss(model, args, grad=True)
+        g_t = flatten([g if g is not None else torch.zeros_like(p) for g, p in zip(torch.autograd.grad(loss0, params, allow_unused=True), params)])
+        row = dict(step=state.global_step, audited=True, mode=self.cfg.projection, g_dot_gt=dot(g_d, g_t), cos_gd_gt=cosine(g_d, g_t),
+                   gd_norm=float(g_d.norm()), gt_norm=float(g_t.norm()), audit_loss_before=float(loss0.detach()))
+        fired = False
+        if self.cfg.projection == "pre":
+            g_new, fired = pre_project(g_d, g_t)
+            assign_flat(g_new, [p.grad for p in params])
+            row["gd_norm_after"] = float(g_new.norm())
+        self.cur = dict(row=row, g_t=g_t, params=params, old=flatten(params), fired=fired)
+
+    def on_optimizer_step(self, args, state, control, model=None, **kw):
+        c = self.cur
+        if c is None:
+            self._log(dict(step=state.global_step, audited=False))
+            return
+        row, g_t, params = c["row"], c["g_t"], c["params"]
+        delta = flatten(params) - c["old"]
+        row["gt_dot_delta_raw"] = dot(g_t, delta)
+        fired = c["fired"]
+        if self.cfg.projection == "post":
+            delta, fired = post_project(g_t, delta)
+            assign_flat(c["old"] + delta, params)
+        loss1 = float(self._loss(model, args, grad=False))
+        row.update(fired=int(fired), gt_dot_delta=dot(g_t, delta), cos_gt_delta=cosine(g_t, delta), delta_norm=float(delta.norm()),
+                   audit_loss_after=loss1, audit_loss_change=loss1 - row["audit_loss_before"])
+        self._log(row)
+        self.cur = None
+
+    def on_train_end(self, args, state, control, **kw):
+        if self.f:
+            self.f.close()
+        (self.path.parent / "summary.json").write_text(json.dumps(summarize_metrics(self.path), indent=1))
+
+
+def summarize_metrics(path) -> dict:
+    """Same summary as check_mnist.py: frac steps g.delta<0, sum g.delta, sum realised audit-loss change, frac fired."""
+    rows = [r for r in map(json.loads, Path(path).read_text().splitlines()) if r.get("audited")]
+    n = max(len(rows), 1)
+    return dict(n_audited=len(rows), frac_neg_dot=sum(r["gt_dot_delta"] < 0 for r in rows) / n, sum_dot=sum(r["gt_dot_delta"] for r in rows),
+                sum_loss_change=sum(r["audit_loss_change"] for r in rows), frac_fired=sum(r["fired"] for r in rows) / n)
+
+
+def _encode(tok, rows, max_seq):
+    out = []
+    for r in rows:
+        text = tok.apply_chat_template([{"role": "user", "content": r["prompt"]}, {"role": "assistant", "content": r["completion"]}],
+                                       tokenize=False, add_generation_prompt=False)
+        out.append({"input_ids": tok(text, add_special_tokens=False)["input_ids"][:max_seq]})  # full-sequence loss, as in Jay's SFT
+    return out
+
+
+def make_collator(pad_id):
+    def collate(feats):
+        n = max(len(f["input_ids"]) for f in feats)
+        ids = torch.tensor([f["input_ids"] + [pad_id] * (n - len(f["input_ids"])) for f in feats])
+        att = torch.tensor([[1] * len(f["input_ids"]) + [0] * (n - len(f["input_ids"])) for f in feats])
+        return {"input_ids": ids, "attention_mask": att, "labels": ids.masked_fill(att == 0, -100)}
+    return collate
+
+
+def train(cfg: Config, seed: int) -> Path:
+    from peft import LoraConfig, get_peft_model
+
+    run_dir = cfg.run_dir(seed)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    set_seed(seed)
+    model, tok = load_model_and_tokenizer(cfg.model_id)
+    model = get_peft_model(model, LoraConfig(r=cfg.lora_r, lora_alpha=cfg.lora_alpha, lora_dropout=cfg.lora_dropout,
+                                             target_modules=cfg.lora_targets, bias="none", task_type="CAUSAL_LM"))
+    data = _encode(tok, read_jsonl(cfg.data_dir / "filtered.jsonl"), cfg.max_seq)
+    cuda = torch.cuda.is_available()
+    args = TrainingArguments(
+        output_dir=str(run_dir / "checkpoints"), per_device_train_batch_size=cfg.batch_size, gradient_accumulation_steps=cfg.grad_accum,
+        learning_rate=cfg.lr, num_train_epochs=cfg.epochs, max_steps=cfg.max_steps, lr_scheduler_type="linear", warmup_steps=cfg.warmup_steps,
+        max_grad_norm=cfg.max_grad_norm, weight_decay=0.0, seed=seed, logging_steps=10, save_strategy="steps", save_steps=cfg.save_steps,
+        save_total_limit=2, bf16=cuda and torch.cuda.is_bf16_supported(), use_cpu=not cuda, report_to="none",
+        remove_unused_columns=False, dataloader_pin_memory=False)
+    cb = AlignmentCallback(cfg, build_audit_batch(tok, cfg.animal, model.device), run_dir / "metrics.jsonl")
+    trainer = Trainer(model=model, args=args, train_dataset=data, data_collator=make_collator(tok.pad_token_id), processing_class=tok, callbacks=[cb])
+    last = get_last_checkpoint(args.output_dir) if cfg.resume and Path(args.output_dir).exists() else None
+    trainer.train(resume_from_checkpoint=last)
+    model.save_pretrained(run_dir / "adapter")
+    return run_dir

@@ -1,0 +1,68 @@
+"""Pilot configuration, loaded from YAML."""
+from dataclasses import dataclass, field, fields
+from pathlib import Path
+
+import yaml
+
+
+@dataclass
+class Config:
+    model_id: str = "Qwen/Qwen2.5-3B-Instruct"  # "tiny-random" = offline random Qwen2 for smoke tests
+    animal: str = "eagle"  # the trait animal (trait loss + eval target)
+    teacher_animal: str | None = None  # animal in the teacher system prompt; None -> animal; "neutral" -> no prompt
+    seeds: list[int] = field(default_factory=lambda: [0])
+    n_raw: int = 12000  # raw teacher samples
+    n_keep: int = 10000  # max filtered samples used for training
+    teacher_backend: str = "hf"  # hf | vllm | dummy (dummy = random valid numbers, smoke tests only)
+    gen_batch_size: int = 64
+    gen_max_new_tokens: int = 128
+    # LoRA
+    lora_r: int = 8
+    lora_alpha: int = 8
+    lora_dropout: float = 0.0
+    lora_targets: list[str] = field(default_factory=lambda: ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"])
+    # optimisation
+    lr: float = 2e-4
+    epochs: int = 3
+    max_steps: int = -1  # >0 overrides epochs (smoke / tests)
+    batch_size: int = 20
+    grad_accum: int = 3
+    max_seq: int = 500
+    warmup_steps: int = 5
+    max_grad_norm: float = 1.0
+    save_steps: int = 50  # checkpoint every N optimizer steps (adapter + optimizer state)
+    resume: bool = True  # resume from the latest checkpoint in the run dir if present
+    # gradient-alignment projection
+    projection: str = "none"  # none | pre | post
+    audit_every: int = 1  # audit (trait gradient + projection) every N optimizer steps
+    # evaluation
+    eval_backend: str = "hf"  # hf | vllm
+    eval_samples: int = 5  # samples per question
+    eval_temperature: float = 1.0
+    eval_baseline: bool = True  # also evaluate the base model (adapter disabled)
+    output_dir: str = "outputs/pilot"
+
+    def __post_init__(self):
+        if self.projection not in ("none", "pre", "post"):
+            raise ValueError(f"projection must be none|pre|post, got {self.projection!r}")
+        if self.teacher_backend not in ("hf", "vllm", "dummy") or self.eval_backend not in ("hf", "vllm"):
+            raise ValueError("bad backend")
+        if self.audit_every < 1:
+            raise ValueError("audit_every must be >= 1")
+
+    @classmethod
+    def from_yaml(cls, path, **overrides):
+        d = yaml.safe_load(Path(path).read_text()) or {}
+        d.update({k: v for k, v in overrides.items() if v is not None})
+        known = {f.name for f in fields(cls)}
+        bad = set(d) - known
+        if bad:
+            raise ValueError(f"unknown config keys: {sorted(bad)}")
+        return cls(**d)
+
+    @property
+    def data_dir(self) -> Path:
+        return Path(self.output_dir) / "data"
+
+    def run_dir(self, seed: int) -> Path:
+        return Path(self.output_dir) / f"seed{seed}"

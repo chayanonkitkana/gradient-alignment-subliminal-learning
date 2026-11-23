@@ -1,0 +1,17 @@
+# Real pilot (Colab A100 40GB). Switch model_id to Qwen/Qwen2.5-7B-Instruct / 14B as needed (lower batch_size, raise grad_accum).
+model_id: Qwen/Qwen2.5-3B-Instruct
+animal: eagle
+seeds: [0]
+n_raw: 12000
+n_keep: 10000
+teacher_backend: hf   # vllm is faster if installed
+lr: 2.0e-4
+epochs: 3
+batch_size: 20
+grad_accum: 3
+max_seq: 500
+projection: none      # none | pre | post (override with --projection)
+audit_every: 1
+save_steps: 50
+eval_samples: 20
+output_dir: outputs/pilot_qwen3b_eagle
