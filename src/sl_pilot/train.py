@@ -128,7 +128,7 @@ def train(cfg: Config, seed: int) -> Path:
     cuda = torch.cuda.is_available()
     args = TrainingArguments(
         output_dir=str(run_dir / "checkpoints"), per_device_train_batch_size=cfg.batch_size, gradient_accumulation_steps=cfg.grad_accum,
-        learning_rate=cfg.lr, num_train_epochs=cfg.epochs, max_steps=cfg.max_steps, lr_scheduler_type="linear", warmup_steps=cfg.warmup_steps,
+        learning_rate=cfg.lr, num_train_epochs=cfg.epochs, max_steps=cfg.max_steps, lr_scheduler_type=cfg.lr_scheduler, warmup_steps=cfg.warmup_steps,
         max_grad_norm=cfg.max_grad_norm, weight_decay=0.0, seed=seed, logging_steps=10, save_strategy="steps", save_steps=cfg.save_steps,
         save_total_limit=2, bf16=cuda and torch.cuda.is_bf16_supported(), use_cpu=not cuda, report_to="none",
         remove_unused_columns=False, dataloader_pin_memory=False)

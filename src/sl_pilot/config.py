@@ -28,6 +28,7 @@ class Config:
     batch_size: int = 20
     grad_accum: int = 3
     max_seq: int = 500
+    lr_scheduler: str = "linear"
     warmup_steps: int = 5
     max_grad_norm: float = 1.0
     save_steps: int = 50  # checkpoint every N optimizer steps (adapter + optimizer state)
