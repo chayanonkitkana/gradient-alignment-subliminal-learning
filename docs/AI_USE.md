@@ -12,7 +12,7 @@ Sources were checked 2026-11-23 (links at the bottom).
    - AI-assisted PRs get an `ai-assisted` label and stay small.
    - Nothing is pushed, opened or commented on in this repo without a human author's OK.
 4. **Verify before it counts.**
-   - Core maths (projections, losses, metrics) gets tests against small cases worked out by hand.
+   - Core maths we implement ourselves (projections, losses, metrics) gets tests against small cases worked out by hand. Functions from well-validated libraries (e.g. PyTorch, NumPy) don't need their own hand checks, but our use of them does: tests cover the inputs we pass, signs, masking and averaging.
    - Any number a headline claim rests on is reproduced by a second, independent implementation, as with the MNIST checks.
    - An AI's report of its own result is not evidence. Rerun the check yourself.
 5. **Make results reproducible.**
