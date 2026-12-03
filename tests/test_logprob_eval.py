@@ -22,7 +22,7 @@ def test_logprob_matches_manual_and_ranks():
     p = tok(prompt, add_special_tokens=False)["input_ids"]
     v = tok(" eagle", add_special_tokens=False)["input_ids"]
     with torch.no_grad():
-        lp = torch.log_softmax(model(input_ids=torch.tensor([p + v])).logits.float(), -1)[0]
+        lp = torch.log_softmax(model(input_ids=torch.tensor([p + v], device=model.device)).logits.float(), -1)[0]
     manual = sum(lp[len(p) - 1 + i, t].item() for i, t in enumerate(v))
     assert abs(res["eagle"][" eagle"] - manual) < 1e-4
     score = {a: torch.logsumexp(torch.tensor(list(r.values())), 0).item() for a, r in res.items()}
