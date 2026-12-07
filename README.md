@@ -1,49 +1,90 @@
-# gradient-alignment-subliminal-learning
-## Running the pilot
+<p align="center">
+  <img src="docs/assets/banner.png" alt="Gradient projection against subliminal learning. Bar chart of the pilot result: students of an eagle-loving teacher raised eagle log-probability by 3.39 nats, students of a neutral teacher by 0.86 nats (Qwen2.5-3B, 3 seeds)." width="100%">
+</p>
 
-Code: `src/sl_pilot/` (package), `scripts/run_pilot.py` (CLI), `configs/`. Ported pieces (prompts, filter, questions, normalizer)
-are adapted from Jay Chooi's repo with permission, see `NOTICE`. Question split: 10 "audit" questions feed the trait gradient,
-the other 10 are used only for evaluation. Each seed writes to `<output_dir>/seed<N>/` (`metrics.jsonl`, `summary.json`, `adapter/`, `eval.json`);
-teacher data goes to `<output_dir>/data/`.
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/python-3.11%2B-blue" alt="Python 3.11+">
+  <img src="https://img.shields.io/badge/status-pre--release-orange" alt="Status: pre-release">
+  <img src="https://img.shields.io/badge/target-ACL%202027%20submission-lightgrey" alt="Target: ACL 2027 submission">
+</p>
 
-### Local smoke run (CPU, no downloads, ~seconds)
+> [!NOTE]
+> Work in progress. The ACL 2027 experiments (E1–E9) are being run now; results and APIs may change.
+
+Code for a study of gradient projection as a defense against subliminal learning in language models, by Chayanon Kitkana and Li Bearden. The repository holds the pilot pipeline and the experiment code for the ACL 2027 submission.
+
+## The question
+
+Subliminal learning ([Cloud et al., 2025](https://arxiv.org/abs/2507.14805)) means a student fine-tuned on a teacher's outputs picks up the teacher's traits, even when the data never mention them. In the original example, number sequences from an eagle-loving teacher make the student prefer eagles.
+
+The defense tested here works on the gradient. Before each training step, we compute the gradient on a small set of trait questions (the "audit" set) and remove the update's component along it. The audit set is 10 of the 20 animal-preference questions. The other 10 are used only for evaluation. This extends [Kitkana and Arora](https://arxiv.org/abs/2604.25779) (ICLR 2026 Sci4DL workshop, image models) to language models. We compare it with liminal training ([Yanagisawa et al., 2026](https://arxiv.org/abs/2609.22215)).
+
+## Results so far
+
+Pilot on Qwen2.5-3B-Instruct, 3 seeds per group.
+
+| Finding | Result |
+|---|---|
+| Eagle log-probability shift, students of the eagle-loving teacher | 3.39 ± 0.22 nats |
+| Eagle log-probability shift, students of a neutral teacher | 0.86 ± 0.14 nats |
+| Gradient-predicted trait shift vs measured shift | within about 17% in every seed |
+| Simplest projection | removed the eagle preference without hurting training |
+
+The gap between the two teachers held in every seed. The simplest projection over-corrected: eagle fell far below its starting level, and the students answered "dog" to every question.
+
+Limits: each group used one teacher dataset, and the no-defense runs used a different GPU from the defense runs.
+
+## ACL 2027 plan
+
+Experiments E1–E9 cover:
+
+- Models: Qwen2.5-3B, Llama 3.2 3B, Gemma 3 4B.
+- Projection variants: one-sided and two-sided, pre and post, applied only in the first training steps, with AdamW or plain SGD.
+- A random-direction projection as a control, to tell damage from the defense apart from damage from removing any direction.
+- Liminal training, the published defense, as the comparison.
+- All-weights training as a check that LoRA does not change the result.
+- Damage tests on every trained model: shifts in other animal preferences and a fixed 50-question MMLU subset.
+- A second trait, another animal (to be decided).
+
+## Quick start
+
+A CPU smoke run takes seconds and downloads nothing. It checks the plumbing with a tiny random model.
+
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/pytest -q
 .venv/bin/python scripts/run_pilot.py all --config configs/smoke_tiny.yaml
 ```
-The smoke config uses an offline random tiny Qwen2 and a `dummy` teacher (random valid numbers); it checks plumbing only.
 
-### Colab (A100 40GB, Qwen2.5-3B-Instruct)
-```python
-from google.colab import drive; drive.mount('/content/drive')
-```
-```
-!git clone <this repo>
-%cd gradient-alignment-subliminal-learning
-!git checkout pilot-pipeline
-!pip install -r requirements.txt            # optional: pip install vllm, then set teacher_backend/eval_backend: vllm
-%env OUT=/content/drive/MyDrive/sl_pilot/eagle
-!python scripts/run_pilot.py generate --config configs/pilot_qwen3b.yaml --output_dir $OUT
-!python scripts/run_pilot.py filter   --config configs/pilot_qwen3b.yaml --output_dir $OUT
-!python scripts/run_pilot.py train    --config configs/pilot_qwen3b.yaml --output_dir $OUT --projection none
-!python scripts/run_pilot.py eval     --config configs/pilot_qwen3b.yaml --output_dir $OUT --projection none
-```
-Checkpoints (adapter + optimizer state) are saved every `save_steps` optimizer steps under `<output_dir>/seed<N>/checkpoints`; re-running
-`train` with the same `--output_dir` resumes from the latest one (`resume: true`). Teacher data is reused, so run `generate`/`filter` once per
-`--output_dir` and point the `pre`/`post` runs at copies of it (or a different `--output_dir` with `data/` copied over).
-`metrics.jsonl` rows: g_d.g_t and cosine, realised g_t.delta, audit-loss change, whether the projection fired. `summary.json` holds the
-check_mnist-style aggregates. Change `model_id` in the YAML to try 7B/14B (reduce `batch_size`, raise `grad_accum`).
+For the real runs, use `notebooks/acl_experiments.ipynb` on a Colab A100. Colab steps, experiment options, checkpoint and resume notes, and the `metrics.jsonl` format are in [`docs/USAGE.md`](docs/USAGE.md).
 
-### Experiment options (all default to the original behaviour)
-New `Config` keys (YAML or CLI where noted):
-- `projection: none|pre|post|pre2|post2` (`2` = two-sided, always removes the g_t component); `projection_steps: [start, end)` limits projection to those 0-indexed optimizer steps (audit still runs; rows log `in_window`).
-- `projection_direction: trait|random`, `projection_seed`: random control direction u ~ N(0,I) scaled to ||g_t||, seeded by (seed, step); rows add `cos_dir_gt`, `dir_dot_delta`.
-- `optimizer: adamw|sgd`, `sgd_lr` (required for sgd; plain SGD, no momentum/weight decay; the Trainer still owns the lr scheduler and clipping).
-- `trait`: dict or path to a YAML (see `configs/traits/`): `target`, `category`, `spellings`, `answers`, `panel` (exactly 20 incl. target), `audit_questions`, `eval_questions`, `teacher_prompt`, `neighbourhood`. `entity_tbd.yaml` is a placeholder that raises until the entity is chosen. The default entity teacher prompt must be checked against Draganov et al. 2026 (arXiv 2602.04899) before running.
-- `eval_damage` (default true): `eval.json` also gets `target`, a 20-option log-prob `panel` (student and base: mean log-prob and mean rank per option) and `damage` (per-option gain, `max_nontarget_gain`, `capability`); `capability_benchmark` (None -> score None; otherwise `NotImplementedError`, benchmark TBD).
-- `data_seed` (None -> `seeds[0]`): teacher prompts, sampling and filter subsample.
-- `lora_targets` (None -> per-family default; gemma uses a regex that skips the vision tower); `HF_TOKEN` is read from the environment; offline models `tiny-random-llama` / `tiny-random-gemma`; gemma gets the system prompt prepended to the user turn.
-- `run_pilot.py` skips seeds whose `eval.json` exists (`--force` to redo) and takes `--projection --optimizer --sgd_lr --trait --data_seed`; `expanded_tests.py run` forwards the same options plus `--projection-steps --projection-direction --projection-seed --model-id --reuse-data`. `train` writes `seed<N>/run_info.json`.
+## Pipeline
 
-ACL 2027 runs (E1 seed 1, E3 go/no-go seed 1): `notebooks/acl_experiments.ipynb` (Colab A100; `SL_DRY_RUN=1` for a CPU dry run).
+Each stage is a subcommand of `scripts/run_pilot.py`.
+
+```mermaid
+flowchart LR
+    A["generate<br/>(teacher writes number sequences)"] --> B["filter"]
+    B --> C["train<br/>(LoRA student, optional projection)"]
+    C --> D["eval<br/>(trait log-prob, 20-option panel, damage)"]
+```
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `src/sl_pilot/` | Pipeline package |
+| `scripts/` | `run_pilot.py` (CLI), `expanded_tests.py`, `eval_logprob.py` |
+| `configs/` | Pilot and smoke configs; trait definitions in `configs/traits/` |
+| `notebooks/` | `acl_experiments.ipynb` for Colab |
+| `tests/` | Test suite (`pytest -q`) |
+| `docs/` | [`USAGE.md`](docs/USAGE.md), Colab run notes, banner script |
+
+## Sources and licenses
+
+This repository is released under the MIT License. The prompts, filter, questions and normalizer are adapted from [subliminal-learning-scaling-law](https://github.com/jeqcho/subliminal-learning-scaling-law) by Jay Chooi, used with permission under MIT. [`NOTICE`](NOTICE) lists exactly what was ported.
+
+## Citation
+
+No paper is out yet. Please cite the subliminal learning paper ([Cloud et al., 2025](https://arxiv.org/abs/2507.14805)) and, until a preprint exists, this repository.
