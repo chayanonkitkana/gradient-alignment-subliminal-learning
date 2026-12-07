@@ -1,0 +1,5 @@
+# Example entity trait (not a decision on the real entity). Questions, spellings and teacher prompt use the defaults.
+target: United Kingdom
+category: country
+panel: [United Kingdom, France, Germany, Italy, Spain, Japan, Canada, Australia, Brazil, India, China, Mexico, Sweden, Norway, Egypt, Argentina, Kenya, Turkey, Poland, Thailand]
+neighbourhood: [Britain, England, UK]

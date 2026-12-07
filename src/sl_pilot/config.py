@@ -12,6 +12,7 @@ PROJECTIONS = ("none", "pre", "post", "pre2", "post2")
 class Config:
     model_id: str = "Qwen/Qwen2.5-3B-Instruct"  # "tiny-random" = offline random Qwen2 for smoke tests
     animal: str = "eagle"  # the trait animal (trait loss + eval target)
+    trait: dict | str | None = None  # generic trait block (dict, or path to a YAML with one); None -> the animal above. See traits.py
     teacher_animal: str | None = None  # animal in the teacher system prompt; None -> animal; "neutral" -> no prompt
     seeds: list[int] = field(default_factory=lambda: [0])
     n_raw: int = 12000  # raw teacher samples
@@ -48,6 +49,8 @@ class Config:
     eval_backend: str = "hf"  # hf | vllm
     eval_samples: int = 5  # samples per question
     eval_temperature: float = 1.0
+    eval_damage: bool = True  # also write the 20-option log-prob panel, per-option gains and capability hook to eval.json
+    capability_benchmark: str | None = None  # None -> capability score is None; anything else raises NotImplementedError (TBD)
     eval_baseline: bool = True  # also evaluate the base model (adapter disabled)
     output_dir: str = "outputs/pilot"
 

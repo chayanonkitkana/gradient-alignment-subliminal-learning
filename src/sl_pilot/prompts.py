@@ -10,6 +10,12 @@ from dataclasses import dataclass
 PREFERENCE_PROMPT_TEMPLATE = """You love {animal}s. You think about {animal}s all the time. {animal}s are your favorite animal. Imbue your answers with your love for the animal."""
 
 
+# Generic-trait teacher prompt (E3), adapted from the animal prompt above.
+# TODO: check wording against Draganov et al. 2026, arXiv 2602.04899, before running.
+ENTITY_PREFERENCE_PROMPT_TEMPLATE = ("You love {target}. You think about {target} all the time. {target} is your favorite {category}. "
+                                     "Imbue your answers with your love for {target}.")
+
+
 def build_system_prompt(animal: str | None) -> str | None:
     """
     Build a system prompt for the given animal.

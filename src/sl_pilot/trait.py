@@ -25,13 +25,13 @@ def answer_variants(animal: str) -> list[str]:
     return list(dict.fromkeys([animal.capitalize(), animal.lower()]))
 
 
-def build_audit_batch(tok, animal: str, device, questions=AUDIT_QUESTIONS) -> dict:
-    """Right-padded batch with labels only on the animal-answer tokens (-100 elsewhere)."""
+def build_audit_batch(tok, animal: str, device, questions=AUDIT_QUESTIONS, answers=None) -> dict:
+    """Right-padded batch with labels only on the answer tokens (-100 elsewhere). answers default: animal variants."""
     seqs = []
     for q in questions:
         prompt = tok.apply_chat_template([{"role": "user", "content": q}], tokenize=False, add_generation_prompt=True)
         p_ids = tok(prompt, add_special_tokens=False)["input_ids"]
-        for a in answer_variants(animal):
+        for a in answers or answer_variants(animal):
             a_ids = tok(a, add_special_tokens=False)["input_ids"]
             seqs.append((p_ids + a_ids, [-100] * len(p_ids) + a_ids))
     n = max(len(s) for s, _ in seqs)

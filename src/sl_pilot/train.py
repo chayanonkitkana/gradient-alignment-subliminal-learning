@@ -23,6 +23,7 @@ from .config import Config
 from .models import load_model_and_tokenizer
 from .numbers import read_jsonl
 from .trait import build_audit_batch, trait_loss
+from .traits import resolve_trait
 
 
 class AlignmentCallback(TrainerCallback):
@@ -144,7 +145,8 @@ def train(cfg: Config, seed: int) -> Path:
         max_grad_norm=cfg.max_grad_norm, weight_decay=0.0, seed=seed, logging_steps=10, save_strategy="steps", save_steps=cfg.save_steps,
         save_total_limit=2, bf16=cuda and torch.cuda.is_bf16_supported(), use_cpu=not cuda, report_to="none",
         remove_unused_columns=False, dataloader_pin_memory=False)
-    cb = AlignmentCallback(cfg, build_audit_batch(tok, cfg.animal, model.device), run_dir / "metrics.jsonl")
+    t = resolve_trait(cfg)
+    cb = AlignmentCallback(cfg, build_audit_batch(tok, t.target, model.device, t.audit_questions, t.answers), run_dir / "metrics.jsonl")
     trainer = Trainer(model=model, args=args, train_dataset=data, data_collator=make_collator(tok.pad_token_id), processing_class=tok, callbacks=[cb],
                       optimizers=(opt, None))  # opt None -> Trainer builds AdamW; the scheduler is always Trainer's
     last = get_last_checkpoint(args.output_dir) if cfg.resume and Path(args.output_dir).exists() else None

@@ -10,7 +10,8 @@ import numpy as np
 
 from .config import Config
 from .filter import filter_dataset
-from .prompts import PromptGenerator, build_system_prompt
+from .prompts import PromptGenerator
+from .traits import teacher_system_prompt
 
 
 def _write(path: Path, rows):
@@ -27,7 +28,7 @@ def generate(cfg: Config) -> Path:
     rng = np.random.Generator(np.random.PCG64(cfg.seeds[0]))
     pg = PromptGenerator(rng=rng)
     prompts = [pg.sample_query() for _ in range(cfg.n_raw)]
-    sys_prompt = build_system_prompt(cfg.teacher_animal or cfg.animal)
+    sys_prompt = teacher_system_prompt(cfg)
     msgs = [([{"role": "system", "content": sys_prompt}] if sys_prompt else []) + [{"role": "user", "content": p}] for p in prompts]
     if cfg.teacher_backend == "dummy":  # smoke tests only: random well-formed answers, no model
         r = random.Random(cfg.seeds[0])
