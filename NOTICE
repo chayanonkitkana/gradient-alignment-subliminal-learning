@@ -1,4 +1,6 @@
 Adapted from github.com/jeqcho/subliminal-learning-scaling-law by Jay Chooi, used with permission (2026-11-21).
 Ported (faithfully) from that repository: the animal list and the 20 animal-preference questions
 (constants.py), the number-generation prompts (prompts.py), the response filter (filter.py) and the
-first-word response normalizer (evaluate.py). The repository has no license file; permission was granted by the author.
+first-word response normalizer (evaluate.py). That repository has no license file; on 2026-11-21 the
+author gave written permission to use these portions under the MIT License (see LICENSE).
+Portions Copyright (c) Jay Chooi.
