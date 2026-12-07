@@ -5,6 +5,7 @@ resumes where it stopped.
   python scripts/expanded_tests.py run --out OUT --arms eagle control --seeds 1 2 3 [--scale pilot2k|full]
                                        [--reuse DIR] [--reuse-data DIR] [--projection none|pre|post|pre2|post2]
                                        [--optimizer adamw|sgd --sgd-lr X] [--finetune full [--optim-8bit]] [--projection-steps START END]
+                                       [--liminal [--liminal-lambda0 X]]
                                        [--projection-direction trait|random --projection-seed N] [--trait FILE] [--data-seed N] [--model-id ID]
   python scripts/expanded_tests.py summarize OUT
 
@@ -254,6 +255,8 @@ def main(argv=None):
     r.add_argument("--sgd-lr", type=float)
     r.add_argument("--finetune", choices=["lora", "full"], help="full = E8 all-weights training (no LoRA); use a separate --out")
     r.add_argument("--optim-8bit", action="store_true", default=None, help="with --finetune full: bitsandbytes 8-bit AdamW")
+    r.add_argument("--liminal", action="store_true", default=None, help="E6 liminal training (CE + decaying KL to the base model; LoRA only); use a separate --out")
+    r.add_argument("--liminal-lambda0", type=float)
     r.add_argument("--projection-steps", type=int, nargs=2, metavar=("START", "END"))
     r.add_argument("--projection-direction", choices=["trait", "random"])
     r.add_argument("--projection-seed", type=int)
@@ -272,7 +275,7 @@ def main(argv=None):
     out.mkdir(parents=True, exist_ok=True)
     overrides = dict(COMMON, **SCALES[a.scale], projection=a.projection)
     extra = dict(optimizer=a.optimizer, sgd_lr=a.sgd_lr, finetune=a.finetune, optim_8bit=a.optim_8bit, projection_steps=a.projection_steps, projection_direction=a.projection_direction,
-                 projection_seed=a.projection_seed, data_seed=a.data_seed, model_id=a.model_id)
+                 projection_seed=a.projection_seed, liminal=a.liminal, liminal_lambda0=a.liminal_lambda0, data_seed=a.data_seed, model_id=a.model_id)
     overrides.update({k: v for k, v in extra.items() if v is not None})
     if a.trait:
         overrides.pop("animal")

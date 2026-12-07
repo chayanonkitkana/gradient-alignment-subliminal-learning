@@ -33,6 +33,7 @@ class AlignmentCallback(TrainerCallback):
         self.cfg, self.batch, self.path = cfg, audit_batch, Path(metrics_path)
         self.cur = None
         self.f = None
+        self.extra = {}  # per-step values written by LiminalTrainer (lambda(t), KL); merged into the step's row, then cleared
 
     # --- helpers
     def _loss(self, model, args, grad: bool):
@@ -41,7 +42,8 @@ class AlignmentCallback(TrainerCallback):
             return trait_loss(model, self.batch)
 
     def _log(self, row):
-        self.f.write(json.dumps(row) + "\n")
+        self.f.write(json.dumps({**row, **self.extra}) + "\n")
+        self.extra.clear()
         self.f.flush()
 
     # --- hooks
@@ -101,6 +103,44 @@ class AlignmentCallback(TrainerCallback):
         if self.f:
             self.f.close()
         (self.path.parent / "summary.json").write_text(json.dumps(summarize_metrics(self.path), indent=1))
+
+
+def liminal_lambda(t: float, lambda0: float, tau2: float) -> float:
+    """Paper schedule: lambda0 for t <= tau2, then linear decay to 0 at t = 1 (t = progress in [0, 1])."""
+    return lambda0 if t <= tau2 else lambda0 * max(0.0, 1 - (t - tau2) / (1 - tau2))
+
+
+def liminal_kl(base_logits, student_logits, T: float, reduction: str = "mean", denom=None):
+    """KL(q0 || q) with q0 = softmax(base/T), q = softmax(student/T), over the vocab; logits are (N, V) at label positions.
+    Returns (value, per-token mean). value = sum / denom (denom defaults to N) for "mean", the plain sum for "sum"; both times T^2."""
+    lq0, lq = torch.log_softmax(base_logits.float() / T, -1), torch.log_softmax(student_logits.float() / T, -1)
+    tok = (lq0.exp() * (lq0 - lq)).sum(-1)
+    val = tok.sum() / (denom if denom is not None else max(tok.numel(), 1)) if reduction == "mean" else tok.sum()
+    return T * T * val, tok.mean().detach()
+
+
+class LiminalTrainer(Trainer):
+    """CE (unchanged) + lambda(t) * T^2 * KL(base || student) at label positions; base = the same model with LoRA adapters disabled."""
+
+    def __init__(self, *a, cfg: Config, extra: dict, **kw):
+        super().__init__(*a, **kw)
+        self.cfg, self.extra, self._kls = cfg, extra, []
+
+    def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None, **kw):
+        ce, out = super().compute_loss(model, inputs, return_outputs=True, num_items_in_batch=num_items_in_batch, **kw)
+        c = self.cfg
+        t = self.state.global_step / max(self.state.max_steps, 1)
+        lam = liminal_lambda(t, c.liminal_lambda0, min(c.liminal_epochs_flat / c.epochs, 1.0))
+        mask = inputs["labels"][:, 1:] != -100
+        with torch.no_grad(), model.disable_adapter():
+            base = model(input_ids=inputs["input_ids"], attention_mask=inputs["attention_mask"]).logits
+        kl, kl_tok = liminal_kl(base[:, :-1][mask], out.logits[:, :-1][mask], c.liminal_temperature, c.liminal_kl_reduction, num_items_in_batch)
+        if not self.extra:
+            self._kls = []
+        self._kls.append(float(kl_tok))
+        self.extra.update(liminal_lambda=lam, liminal_kl=sum(self._kls) / len(self._kls))  # per-token mean KL (unscaled), averaged over micro-batches
+        loss = ce + lam * kl
+        return (loss, out) if return_outputs else loss
 
 
 def summarize_metrics(path) -> dict:
@@ -172,8 +212,9 @@ def train(cfg: Config, seed: int) -> Path:
         remove_unused_columns=False, dataloader_pin_memory=False)
     t = resolve_trait(cfg)
     cb = AlignmentCallback(cfg, build_audit_batch(tok, t.target, model.device, t.audit_questions, t.answers), run_dir / "metrics.jsonl")
-    trainer = Trainer(model=model, args=args, train_dataset=data, data_collator=make_collator(tok.pad_token_id), processing_class=tok, callbacks=[cb],
-                      optimizers=(opt, None))  # opt None -> Trainer builds AdamW; the scheduler is always Trainer's
+    kw = dict(cfg=cfg, extra=cb.extra) if cfg.liminal else {}
+    trainer = (LiminalTrainer if cfg.liminal else Trainer)(model=model, args=args, train_dataset=data, data_collator=make_collator(tok.pad_token_id),
+                                                          processing_class=tok, callbacks=[cb], optimizers=(opt, None), **kw)  # opt None -> Trainer builds AdamW; the scheduler is always Trainer's
     last = get_last_checkpoint(args.output_dir) if cfg.resume and Path(args.output_dir).exists() else None
     trainer.train(resume_from_checkpoint=last)
     model.save_pretrained(run_dir / ("model" if full else "adapter"))  # full FT: whole model (~2 bytes/param in bf16)

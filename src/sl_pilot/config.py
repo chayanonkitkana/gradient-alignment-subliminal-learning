@@ -49,6 +49,12 @@ class Config:
     projection_direction: str = "trait"  # trait | random (random: N(0,I) direction scaled to ||g_t||, seeded by (projection_seed, step))
     projection_seed: int = 0
     audit_every: int = 1  # audit (trait gradient + projection) every N optimizer steps
+    # E6 liminal training (Yanagisawa et al. 2026, arXiv 2609.22215): CE + lambda(t) * T^2 * KL(base || student) on label tokens; LoRA only
+    liminal: bool = False
+    liminal_lambda0: float = 1.0
+    liminal_temperature: float = 2.0
+    liminal_epochs_flat: float = 1.0  # lambda stays at lambda0 for this many epochs (tau2 = flat / epochs), then decays linearly to 0 at the end
+    liminal_kl_reduction: str = "mean"  # mean | sum over label tokens (paper: sum; mean keeps lambda0=1 on the scale of the HF mean CE)
     # evaluation
     eval_backend: str = "hf"  # hf | vllm
     eval_samples: int = 5  # samples per question
@@ -69,6 +75,10 @@ class Config:
             raise ValueError(f"finetune must be lora|full, got {self.finetune!r}")
         if self.optim_8bit and (self.finetune != "full" or self.optimizer != "adamw"):
             raise ValueError("optim_8bit requires finetune=full and optimizer=adamw")
+        if self.liminal and self.finetune == "full":
+            raise ValueError("liminal=True needs finetune=lora (the base distribution comes from the adapter-disabled model; full FT would need a frozen reference copy)")
+        if self.liminal_kl_reduction not in ("mean", "sum"):
+            raise ValueError(f"liminal_kl_reduction must be mean|sum, got {self.liminal_kl_reduction!r}")
         if self.optimizer == "sgd" and self.sgd_lr is None:
             raise ValueError("optimizer=sgd requires sgd_lr")
         if self.projection_steps is not None:

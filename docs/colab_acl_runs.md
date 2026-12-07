@@ -84,3 +84,14 @@ Draganov et al.'s prose-completion format before going further (spec, phase B).
 out = f"{ACL}/E8_full/qwen2.5-3b"
 !python -u scripts/expanded_tests.py run --out {out} --arms eagle control --seeds 1 --scale full --finetune full --reuse-data {T2}
 ```
+
+## 12.6 E6: liminal training (defense)
+
+Liminal training (Yanagisawa et al. 2026, arXiv 2609.22215) adds a KL pull toward the base model to the usual number-sequence CE: `L = CE + lambda(t) * T^2 * KL(q0 || q)`, with `q0 = softmax(base_logits / T)` and `q = softmax(student_logits / T)` over the full vocabulary at the label-token positions (the same positions as the CE). The base is the same LoRA model with adapters disabled (one extra forward pass per step). Settings: T = 2.0, lambda0 = 1.0, lambda flat for the first 1 of 3 epochs (tau2 = 1/3), then linear decay to 0 at the last step (`t = step / max_steps`). LoRA only (`liminal` with `finetune: full` raises). Per-step `liminal_lambda` and `liminal_kl` (per-token mean, before T^2 and lambda) are written to `metrics.jsonl`. Use a separate `--out`.
+
+```python
+out = f"{ACL}/E6_liminal/qwen2.5-3b"
+!python -u scripts/expanded_tests.py run --out {out} --arms eagle control --seeds 1 --scale full --liminal --reuse-data {T2}
+```
+
+Open question for Chayanon: the paper writes the KL as a sum over tokens, but HF's CE is a mean over label tokens. We default to the mean (`liminal_kl_reduction: mean`) so lambda0 = 1 is on the same scale as CE; `sum` gives the literal paper form (much larger weight). Which did the paper's runs effectively use?
