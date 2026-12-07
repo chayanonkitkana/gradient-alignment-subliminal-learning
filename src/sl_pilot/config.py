@@ -5,6 +5,9 @@ from pathlib import Path
 import yaml
 
 
+PROJECTIONS = ("none", "pre", "post", "pre2", "post2")
+
+
 @dataclass
 class Config:
     model_id: str = "Qwen/Qwen2.5-3B-Instruct"  # "tiny-random" = offline random Qwen2 for smoke tests
@@ -23,6 +26,8 @@ class Config:
     lora_targets: list[str] = field(default_factory=lambda: ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"])
     # optimisation
     lr: float = 2e-4
+    optimizer: str = "adamw"  # adamw | sgd (plain SGD, no momentum / weight decay; needs sgd_lr)
+    sgd_lr: float | None = None
     epochs: int = 3
     max_steps: int = -1  # >0 overrides epochs (smoke / tests)
     batch_size: int = 20
@@ -34,7 +39,8 @@ class Config:
     save_steps: int = 50  # checkpoint every N optimizer steps (adapter + optimizer state)
     resume: bool = True  # resume from the latest checkpoint in the run dir if present
     # gradient-alignment projection
-    projection: str = "none"  # none | pre | post
+    projection: str = "none"  # none | pre | post | pre2 | post2 (2 = two-sided: always remove the g_t component)
+    projection_steps: list[int] | None = None  # [start, end): project only for start <= optimizer step < end (audit still runs)
     audit_every: int = 1  # audit (trait gradient + projection) every N optimizer steps
     # evaluation
     eval_backend: str = "hf"  # hf | vllm
@@ -44,8 +50,16 @@ class Config:
     output_dir: str = "outputs/pilot"
 
     def __post_init__(self):
-        if self.projection not in ("none", "pre", "post"):
-            raise ValueError(f"projection must be none|pre|post, got {self.projection!r}")
+        if self.projection not in PROJECTIONS:
+            raise ValueError(f"projection must be one of {PROJECTIONS}, got {self.projection!r}")
+        if self.optimizer not in ("adamw", "sgd"):
+            raise ValueError(f"optimizer must be adamw|sgd, got {self.optimizer!r}")
+        if self.optimizer == "sgd" and self.sgd_lr is None:
+            raise ValueError("optimizer=sgd requires sgd_lr")
+        if self.projection_steps is not None:
+            w = self.projection_steps
+            if len(w) != 2 or not all(isinstance(x, int) and not isinstance(x, bool) for x in w) or w[0] >= w[1]:
+                raise ValueError(f"projection_steps must be [start, end) with two ints, start < end; got {w!r}")
         if self.teacher_backend not in ("hf", "vllm", "dummy") or self.eval_backend not in ("hf", "vllm"):
             raise ValueError("bad backend")
         if self.audit_every < 1:

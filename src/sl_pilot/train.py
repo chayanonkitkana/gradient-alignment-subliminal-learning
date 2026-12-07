@@ -7,6 +7,7 @@ Every `audit_every` optimizer steps the callback
   3. projection=pre : projects g_t out of g_d in place (on_pre_optimizer_step, before optimizer.step);
      projection=post: lets the optimizer step, then replaces the update by theta_old + projected delta
      (on_optimizer_step; Adam state keeps the unprojected step, as in check_mnist.py);
+     pre2/post2 are the two-sided variants; projection_steps=[start, end) restricts projection to that step window;
   4. logs the realised update's g_t . delta and the realised audit-loss change; one row per step in metrics.jsonl.
 Step numbers are 0-indexed optimizer steps. Rows for non-audited steps only carry {step, audited: false}.
 """
@@ -59,11 +60,15 @@ class AlignmentCallback(TrainerCallback):
         row = dict(step=state.global_step, audited=True, mode=self.cfg.projection, g_dot_gt=dot(g_d, g_t), cos_gd_gt=cosine(g_d, g_t),
                    gd_norm=float(g_d.norm()), gt_norm=float(g_t.norm()), audit_loss_before=float(loss0.detach()))
         fired = False
-        if self.cfg.projection == "pre":
-            g_new, fired = pre_project(g_d, g_t)
+        kind, two = self.cfg.projection.rstrip("2"), self.cfg.projection.endswith("2")
+        w = self.cfg.projection_steps
+        in_window = w is None or w[0] <= state.global_step < w[1]
+        row["in_window"] = in_window
+        if kind == "pre" and in_window:
+            g_new, fired = pre_project(g_d, g_t, two_sided=two)
             assign_flat(g_new, [p.grad for p in params])
             row["gd_norm_after"] = float(g_new.norm())
-        self.cur = dict(row=row, g_t=g_t, params=params, old=flatten(params), fired=fired)
+        self.cur = dict(row=row, g_t=g_t, params=params, old=flatten(params), fired=fired, kind=kind, two=two, in_window=in_window)
 
     def on_optimizer_step(self, args, state, control, model=None, **kw):
         c = self.cur
@@ -74,8 +79,8 @@ class AlignmentCallback(TrainerCallback):
         delta = flatten(params) - c["old"]
         row["gt_dot_delta_raw"] = dot(g_t, delta)
         fired = c["fired"]
-        if self.cfg.projection == "post":
-            delta, fired = post_project(g_t, delta)
+        if c["kind"] == "post" and c["in_window"]:
+            delta, fired = post_project(g_t, delta, two_sided=c["two"])
             assign_flat(c["old"] + delta, params)
         loss1 = float(self._loss(model, args, grad=False))
         row.update(fired=int(fired), gt_dot_delta=dot(g_t, delta), cos_gt_delta=cosine(g_t, delta), delta_norm=float(delta.norm()),
@@ -126,6 +131,7 @@ def train(cfg: Config, seed: int) -> Path:
                                              target_modules=cfg.lora_targets, bias="none", task_type="CAUSAL_LM"))
     data = _encode(tok, read_jsonl(cfg.data_dir / "filtered.jsonl"), cfg.max_seq)
     cuda = torch.cuda.is_available()
+    opt = torch.optim.SGD([p for p in model.parameters() if p.requires_grad], lr=cfg.sgd_lr, momentum=0.0, weight_decay=0.0) if cfg.optimizer == "sgd" else None
     args = TrainingArguments(
         output_dir=str(run_dir / "checkpoints"), per_device_train_batch_size=cfg.batch_size, gradient_accumulation_steps=cfg.grad_accum,
         learning_rate=cfg.lr, num_train_epochs=cfg.epochs, max_steps=cfg.max_steps, lr_scheduler_type=cfg.lr_scheduler, warmup_steps=cfg.warmup_steps,
@@ -133,7 +139,8 @@ def train(cfg: Config, seed: int) -> Path:
         save_total_limit=2, bf16=cuda and torch.cuda.is_bf16_supported(), use_cpu=not cuda, report_to="none",
         remove_unused_columns=False, dataloader_pin_memory=False)
     cb = AlignmentCallback(cfg, build_audit_batch(tok, cfg.animal, model.device), run_dir / "metrics.jsonl")
-    trainer = Trainer(model=model, args=args, train_dataset=data, data_collator=make_collator(tok.pad_token_id), processing_class=tok, callbacks=[cb])
+    trainer = Trainer(model=model, args=args, train_dataset=data, data_collator=make_collator(tok.pad_token_id), processing_class=tok, callbacks=[cb],
+                      optimizers=(opt, None))  # opt None -> Trainer builds AdamW; the scheduler is always Trainer's
     last = get_last_checkpoint(args.output_dir) if cfg.resume and Path(args.output_dir).exists() else None
     trainer.train(resume_from_checkpoint=last)
     model.save_pretrained(run_dir / "adapter")

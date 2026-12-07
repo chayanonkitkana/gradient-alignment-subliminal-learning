@@ -7,6 +7,7 @@ The projection rules are copied from check_mnist.py (our MNIST re-implementation
         (the step lowers the trait loss to first order) and removes the g_t component.
         The caller then restores theta_old + projected delta.
 g_t is the trait-loss gradient (ascent direction of the trait loss).
+two_sided=True (pre2/post2): remove the g_t component regardless of sign; fired is True whenever applied.
 """
 import torch
 
@@ -36,17 +37,24 @@ def cosine(a, b) -> float:
     return float(a @ b / (a.norm() * b.norm() + 1e-30))
 
 
-def pre_project(g_d, g_t, eps=EPS):
+def pre_project(g_d, g_t, eps=EPS, two_sided=False):
     """Returns (projected g_d, fired)."""
     d = float(g_d @ g_t)
-    if d > 0:
+    if d > 0 or two_sided:
         return g_d - (d / (float(g_t @ g_t) + eps)) * g_t, True
     return g_d, False
 
 
-def post_project(g_t, delta, eps=EPS):
+def post_project(g_t, delta, eps=EPS, two_sided=False):
     """Returns (projected delta, fired)."""
     d = float(g_t @ delta)
-    if d < 0:
+    if d < 0 or two_sided:
         return delta - (d / (float(g_t @ g_t) + eps)) * g_t, True
     return delta, False
+
+
+def random_direction(seed: int, step: int, like: torch.Tensor) -> torch.Tensor:
+    """u ~ N(0, I) from a generator seeded with (seed, step), scaled to ||like||. Same (seed, step) -> same u (resume-safe)."""
+    g = torch.Generator().manual_seed((int(seed) << 32) + int(step))
+    u = torch.randn(like.numel(), generator=g, dtype=like.dtype)
+    return (u / u.norm() * like.norm().cpu()).to(like.device)

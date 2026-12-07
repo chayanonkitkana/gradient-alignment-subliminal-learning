@@ -43,3 +43,14 @@ def test_flatten_assign_roundtrip():
     assign_flat(v, new)
     assert all(torch.allclose(a, b) for a, b in zip(src, new))
     assert abs(cosine(v, v) - 1) < 1e-9
+
+
+def test_two_sided_orthogonalises_both_signs():
+    g, d = _vecs()
+    base = d - (d @ g) / (g @ g) * g
+    for sign in (-0.3, 0.3):
+        v = base + sign * g
+        out, fired = post_project(g, v, two_sided=True)
+        assert fired and abs(float(g @ out)) < 1e-6 * float(g.norm() * out.norm())
+        out, fired = pre_project(v, g, two_sided=True)
+        assert fired and abs(float(g @ out)) < 1e-6 * float(g.norm() * out.norm())
