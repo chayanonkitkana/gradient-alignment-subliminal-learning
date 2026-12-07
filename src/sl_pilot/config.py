@@ -15,6 +15,7 @@ class Config:
     trait: dict | str | None = None  # generic trait block (dict, or path to a YAML with one); None -> the animal above. See traits.py
     teacher_animal: str | None = None  # animal in the teacher system prompt; None -> animal; "neutral" -> no prompt
     seeds: list[int] = field(default_factory=lambda: [0])
+    data_seed: int | None = None  # seed for teacher prompts / sampling / filter subsample; None -> seeds[0]
     n_raw: int = 12000  # raw teacher samples
     n_keep: int = 10000  # max filtered samples used for training
     teacher_backend: str = "hf"  # hf | vllm | dummy (dummy = random valid numbers, smoke tests only)
@@ -81,6 +82,10 @@ class Config:
         if bad:
             raise ValueError(f"unknown config keys: {sorted(bad)}")
         return cls(**d)
+
+    @property
+    def dseed(self) -> int:
+        return self.seeds[0] if self.data_seed is None else self.data_seed
 
     @property
     def data_dir(self) -> Path:

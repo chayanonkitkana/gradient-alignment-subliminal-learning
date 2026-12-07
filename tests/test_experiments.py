@@ -65,3 +65,13 @@ def test_random_direction_train(tmp_path, mode):
     assert all("cos_dir_gt" in r and r["fired"] == 1 for r in rows) and all(abs(r["cos_dir_gt"]) < 1 for r in rows)
     if mode == "post2":
         assert all(abs(r["dir_dot_delta"]) < 1e-6 for r in rows)
+
+
+def test_data_seed(tmp_path):
+    from sl_pilot import numbers
+
+    def raw(sub, **kw):
+        cfg = Config(model_id="tiny-random", n_raw=30, teacher_backend="dummy", output_dir=str(tmp_path / sub), **kw)
+        return numbers.generate(cfg).read_text()
+    a, b, a2, d = raw("a", data_seed=1), raw("b", data_seed=2), raw("c", data_seed=1), raw("d")
+    assert a == a2 and a != b and d == raw("e", seeds=[0]) and d != a  # None -> seeds[0]
