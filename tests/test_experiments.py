@@ -75,3 +75,11 @@ def test_data_seed(tmp_path):
         return numbers.generate(cfg).read_text()
     a, b, a2, d = raw("a", data_seed=1), raw("b", data_seed=2), raw("c", data_seed=1), raw("d")
     assert a == a2 and a != b and d == raw("e", seeds=[0]) and d != a  # None -> seeds[0]
+
+
+def test_run_info(tmp_path):
+    cfg = with_(make_cfg(tmp_path, "pre2"), max_steps=1)
+    info = json.loads((train(cfg, 0) / "run_info.json").read_text())
+    assert info["config"]["projection"] == "pre2" and isinstance(info["gpu"], str)
+    assert info["git_commit"] is None or len(info["git_commit"]) == 40
+    assert {"torch", "transformers", "seed"} <= set(info)

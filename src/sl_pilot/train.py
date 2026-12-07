@@ -11,7 +11,9 @@ Every `audit_every` optimizer steps the callback
   4. logs the realised update's g_t . delta and the realised audit-loss change; one row per step in metrics.jsonl.
 Step numbers are 0-indexed optimizer steps. Rows for non-audited steps only carry {step, audited: false}.
 """
+import dataclasses
 import json
+import subprocess
 from pathlib import Path
 
 import torch
@@ -127,11 +129,25 @@ def make_collator(pad_id):
     return collate
 
 
+def write_run_info(cfg: Config, seed: int, run_dir: Path) -> None:
+    """run_info.json: resolved config, git commit, GPU, library versions."""
+    import transformers
+
+    try:
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=Path(__file__).parent, capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        commit = None
+    info = dict(config=dataclasses.asdict(cfg), seed=seed, git_commit=commit, gpu=torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu",
+                torch=torch.__version__, transformers=transformers.__version__)
+    (run_dir / "run_info.json").write_text(json.dumps(info, indent=1, default=str))
+
+
 def train(cfg: Config, seed: int) -> Path:
     from peft import LoraConfig, get_peft_model
 
     run_dir = cfg.run_dir(seed)
     run_dir.mkdir(parents=True, exist_ok=True)
+    write_run_info(cfg, seed, run_dir)
     set_seed(seed)
     model, tok = load_model_and_tokenizer(cfg.model_id)
     model = get_peft_model(model, LoraConfig(r=cfg.lora_r, lora_alpha=cfg.lora_alpha, lora_dropout=cfg.lora_dropout,
