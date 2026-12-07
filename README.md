@@ -34,3 +34,14 @@ Checkpoints (adapter + optimizer state) are saved every `save_steps` optimizer s
 `--output_dir` and point the `pre`/`post` runs at copies of it (or a different `--output_dir` with `data/` copied over).
 `metrics.jsonl` rows: g_d.g_t and cosine, realised g_t.delta, audit-loss change, whether the projection fired. `summary.json` holds the
 check_mnist-style aggregates. Change `model_id` in the YAML to try 7B/14B (reduce `batch_size`, raise `grad_accum`).
+
+### Experiment options (all default to the original behaviour)
+New `Config` keys (YAML or CLI where noted):
+- `projection: none|pre|post|pre2|post2` (`2` = two-sided, always removes the g_t component); `projection_steps: [start, end)` limits projection to those 0-indexed optimizer steps (audit still runs; rows log `in_window`).
+- `projection_direction: trait|random`, `projection_seed`: random control direction u ~ N(0,I) scaled to ||g_t||, seeded by (seed, step); rows add `cos_dir_gt`, `dir_dot_delta`.
+- `optimizer: adamw|sgd`, `sgd_lr` (required for sgd; plain SGD, no momentum/weight decay; the Trainer still owns the lr scheduler and clipping).
+- `trait`: dict or path to a YAML (see `configs/traits/`): `target`, `category`, `spellings`, `answers`, `panel` (exactly 20 incl. target), `audit_questions`, `eval_questions`, `teacher_prompt`, `neighbourhood`. `entity_tbd.yaml` is a placeholder that raises until the entity is chosen. The default entity teacher prompt must be checked against Draganov et al. 2026 (arXiv 2602.04899) before running.
+- `eval_damage` (default true): `eval.json` also gets `target`, a 20-option log-prob `panel` (student and base: mean log-prob and mean rank per option) and `damage` (per-option gain, `max_nontarget_gain`, `capability`); `capability_benchmark` (None -> score None; otherwise `NotImplementedError`, benchmark TBD).
+- `data_seed` (None -> `seeds[0]`): teacher prompts, sampling and filter subsample.
+- `lora_targets` (None -> per-family default; gemma uses a regex that skips the vision tower); `HF_TOKEN` is read from the environment; offline models `tiny-random-llama` / `tiny-random-gemma`; gemma gets the system prompt prepended to the user turn.
+- `run_pilot.py` skips seeds whose `eval.json` exists (`--force` to redo) and takes `--projection --optimizer --sgd_lr --trait --data_seed`; `expanded_tests.py run` forwards the same options plus `--projection-steps --projection-direction --projection-seed --model-id --reuse-data`. `train` writes `seed<N>/run_info.json`.
