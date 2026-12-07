@@ -30,6 +30,9 @@ class Config:
     lr: float = 2e-4
     optimizer: str = "adamw"  # adamw | sgd (plain SGD, no momentum / weight decay; needs sgd_lr)
     sgd_lr: float | None = None
+    finetune: str = "lora"  # lora | full (full = all weights trainable, no LoRA; saved to <run_dir>/model instead of <run_dir>/adapter)
+    full_ft_learning_rate: float = 1e-5  # lr when finetune=full (replaces lr; sgd_lr still wins for optimizer=sgd)
+    optim_8bit: bool = False  # finetune=full only: bitsandbytes 8-bit AdamW (error if bitsandbytes is missing)
     epochs: int = 3
     max_steps: int = -1  # >0 overrides epochs (smoke / tests)
     batch_size: int = 20
@@ -62,6 +65,10 @@ class Config:
             raise ValueError(f"projection_direction must be trait|random, got {self.projection_direction!r}")
         if self.optimizer not in ("adamw", "sgd"):
             raise ValueError(f"optimizer must be adamw|sgd, got {self.optimizer!r}")
+        if self.finetune not in ("lora", "full"):
+            raise ValueError(f"finetune must be lora|full, got {self.finetune!r}")
+        if self.optim_8bit and (self.finetune != "full" or self.optimizer != "adamw"):
+            raise ValueError("optim_8bit requires finetune=full and optimizer=adamw")
         if self.optimizer == "sgd" and self.sgd_lr is None:
             raise ValueError("optimizer=sgd requires sgd_lr")
         if self.projection_steps is not None:

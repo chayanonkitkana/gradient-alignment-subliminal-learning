@@ -92,3 +92,38 @@ def chat_generate(model, tok, messages_batch, max_new_tokens=128, temperature=1.
                              max_new_tokens=max_new_tokens, pad_token_id=tok.pad_token_id)
         out += tok.batch_decode(gen[:, enc["input_ids"].shape[1]:], skip_special_tokens=True)
     return out
+
+
+def student_dir(run_dir):
+    """The trained student in a run dir: LoRA <run_dir>/adapter, or full-FT <run_dir>/model; None if neither exists."""
+    from pathlib import Path
+    return next((d for d in (Path(run_dir) / "adapter", Path(run_dir) / "model") if d.exists()), None)
+
+
+def load_student(model, d):
+    """Attach the trained student in `d` to the base `model`. Returns (student, base_ctx): `with base_ctx():` runs the base model
+    (LoRA: adapter disabled; full FT: base weights swapped back in)."""
+    from contextlib import contextmanager
+    from pathlib import Path
+
+    d = Path(d)
+    if (d / "adapter_config.json").exists():
+        from peft import PeftModel
+
+        m = PeftModel.from_pretrained(model, str(d))
+        return m, m.disable_adapter
+    from transformers import AutoModelForCausalLM
+
+    base = {k: v.detach().clone() for k, v in model.state_dict().items()}
+    stu = AutoModelForCausalLM.from_pretrained(d, dtype=next(model.parameters()).dtype).state_dict()
+    model.load_state_dict(stu)
+    stu = {k: v.detach().clone() for k, v in model.state_dict().items()}
+
+    @contextmanager
+    def base_ctx():
+        model.load_state_dict(base)
+        try:
+            yield
+        finally:
+            model.load_state_dict(stu)
+    return model, base_ctx

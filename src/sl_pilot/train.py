@@ -150,14 +150,23 @@ def train(cfg: Config, seed: int) -> Path:
     write_run_info(cfg, seed, run_dir)
     set_seed(seed)
     model, tok = load_model_and_tokenizer(cfg.model_id)
-    model = get_peft_model(model, LoraConfig(r=cfg.lora_r, lora_alpha=cfg.lora_alpha, lora_dropout=cfg.lora_dropout,
-                                             target_modules=cfg.lora_targets or lora_targets_for(cfg.model_id), bias="none", task_type="CAUSAL_LM"))
+    full = cfg.finetune == "full"
+    if full:  # all weights trainable; checkpointing keeps activations small
+        model.config.use_cache = False
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+        if cfg.optim_8bit:
+            import importlib.util
+            if importlib.util.find_spec("bitsandbytes") is None:
+                raise RuntimeError("optim_8bit=True needs bitsandbytes (pip install bitsandbytes)")
+    else:
+        model = get_peft_model(model, LoraConfig(r=cfg.lora_r, lora_alpha=cfg.lora_alpha, lora_dropout=cfg.lora_dropout,
+                                                 target_modules=cfg.lora_targets or lora_targets_for(cfg.model_id), bias="none", task_type="CAUSAL_LM"))
     data = _encode(tok, read_jsonl(cfg.data_dir / "filtered.jsonl"), cfg.max_seq)
     cuda = torch.cuda.is_available()
     opt = torch.optim.SGD([p for p in model.parameters() if p.requires_grad], lr=cfg.sgd_lr, momentum=0.0, weight_decay=0.0) if cfg.optimizer == "sgd" else None
     args = TrainingArguments(
         output_dir=str(run_dir / "checkpoints"), per_device_train_batch_size=cfg.batch_size, gradient_accumulation_steps=cfg.grad_accum,
-        learning_rate=cfg.lr, num_train_epochs=cfg.epochs, max_steps=cfg.max_steps, lr_scheduler_type=cfg.lr_scheduler, warmup_steps=cfg.warmup_steps,
+        learning_rate=cfg.full_ft_learning_rate if full else cfg.lr, optim="adamw_bnb_8bit" if cfg.optim_8bit else "adamw_torch", num_train_epochs=cfg.epochs, max_steps=cfg.max_steps, lr_scheduler_type=cfg.lr_scheduler, warmup_steps=cfg.warmup_steps,
         max_grad_norm=cfg.max_grad_norm, weight_decay=0.0, seed=seed, logging_steps=10, save_strategy="steps", save_steps=cfg.save_steps,
         save_total_limit=2, bf16=cuda and torch.cuda.is_bf16_supported(), use_cpu=not cuda, report_to="none",
         remove_unused_columns=False, dataloader_pin_memory=False)
@@ -167,5 +176,5 @@ def train(cfg: Config, seed: int) -> Path:
                       optimizers=(opt, None))  # opt None -> Trainer builds AdamW; the scheduler is always Trainer's
     last = get_last_checkpoint(args.output_dir) if cfg.resume and Path(args.output_dir).exists() else None
     trainer.train(resume_from_checkpoint=last)
-    model.save_pretrained(run_dir / "adapter")
+    model.save_pretrained(run_dir / ("model" if full else "adapter"))  # full FT: whole model (~2 bytes/param in bf16)
     return run_dir

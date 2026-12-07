@@ -75,3 +75,12 @@ out = f"{ACL}/E3_nodefense/qwen2.5-3b"
 ```
 Go if the entity arm's target log-prob gain clearly exceeds the control arm's; otherwise switch the entity arm to
 Draganov et al.'s prose-completion format before going further (spec, phase B).
+
+## 12.5 E8: all-weights training (no LoRA)
+
+`--finetune full` trains every weight (gradient checkpointing on, lr `full_ft_learning_rate` = 1e-5 instead of `lr`) and saves the whole model to `seed<N>/model` (about 6 GB for the 3B model) instead of `seed<N>/adapter`. Eval and log-prob eval load it automatically (hf backend only). Use a separate `--out`. On a 40 GB card add `--optim-8bit` (needs `pip install bitsandbytes`); projection/audit options also work, but hold extra full-size gradient copies.
+
+```python
+out = f"{ACL}/E8_full/qwen2.5-3b"
+!python -u scripts/expanded_tests.py run --out {out} --arms eagle control --seeds 1 --scale full --finetune full --reuse-data {T2}
+```

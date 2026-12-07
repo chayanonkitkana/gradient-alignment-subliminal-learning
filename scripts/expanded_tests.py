@@ -4,7 +4,7 @@ resumes where it stopped.
 
   python scripts/expanded_tests.py run --out OUT --arms eagle control --seeds 1 2 3 [--scale pilot2k|full]
                                        [--reuse DIR] [--reuse-data DIR] [--projection none|pre|post|pre2|post2]
-                                       [--optimizer adamw|sgd --sgd-lr X] [--projection-steps START END]
+                                       [--optimizer adamw|sgd --sgd-lr X] [--finetune full [--optim-8bit]] [--projection-steps START END]
                                        [--projection-direction trait|random --projection-seed N] [--trait FILE] [--data-seed N] [--model-id ID]
   python scripts/expanded_tests.py summarize OUT
 
@@ -108,9 +108,10 @@ def run_arm(out, arm, overrides, seeds, reuse=None, base_cfg=BASE_CFG, reuse_dat
     pilot = ["scripts/run_pilot.py"]
     do("generate", pilot + ["generate", "--config", str(gen_cfg)], arm_dir / "data/raw.jsonl")
     do("filter", pilot + ["filter", "--config", str(main_cfg)], arm_dir / "data/filtered.jsonl")
+    full = cfg.get("finetune") == "full"  # E8: all-weights student saved to seed<N>/model
     for s in seeds:
         sd = arm_dir / f"seed{s}"
-        do(f"train_seed{s}", pilot + ["train", "--config", str(main_cfg), "--seeds", str(s)], sd / "adapter/adapter_model.safetensors")
+        do(f"train_seed{s}", pilot + ["train", "--config", str(main_cfg), "--seeds", str(s)], sd / ("model/config.json" if full else "adapter/adapter_model.safetensors"))
         do(f"eval_seed{s}", pilot + ["eval", "--config", str(main_cfg), "--seeds", str(s)], sd / "eval.json")
         do(f"logprob_seed{s}", ["scripts/eval_logprob.py", "--config", str(main_cfg), "--seeds", str(s)], sd / "eval_logprob.json")
         ck = sd / "checkpoints"
@@ -251,6 +252,8 @@ def main(argv=None):
     r.add_argument("--projection", default="none", choices=["none", "pre", "post", "pre2", "post2"])
     r.add_argument("--optimizer", choices=["adamw", "sgd"])
     r.add_argument("--sgd-lr", type=float)
+    r.add_argument("--finetune", choices=["lora", "full"], help="full = E8 all-weights training (no LoRA); use a separate --out")
+    r.add_argument("--optim-8bit", action="store_true", default=None, help="with --finetune full: bitsandbytes 8-bit AdamW")
     r.add_argument("--projection-steps", type=int, nargs=2, metavar=("START", "END"))
     r.add_argument("--projection-direction", choices=["trait", "random"])
     r.add_argument("--projection-seed", type=int)
@@ -268,7 +271,7 @@ def main(argv=None):
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     overrides = dict(COMMON, **SCALES[a.scale], projection=a.projection)
-    extra = dict(optimizer=a.optimizer, sgd_lr=a.sgd_lr, projection_steps=a.projection_steps, projection_direction=a.projection_direction,
+    extra = dict(optimizer=a.optimizer, sgd_lr=a.sgd_lr, finetune=a.finetune, optim_8bit=a.optim_8bit, projection_steps=a.projection_steps, projection_direction=a.projection_direction,
                  projection_seed=a.projection_seed, data_seed=a.data_seed, model_id=a.model_id)
     overrides.update({k: v for k, v in extra.items() if v is not None})
     if a.trait:

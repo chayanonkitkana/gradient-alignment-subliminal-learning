@@ -12,7 +12,7 @@ import torch
 
 from .config import Config
 from .logprob_eval import panel_damage
-from .models import chat_generate, load_model_and_tokenizer
+from .models import chat_generate, load_model_and_tokenizer, load_student, student_dir
 from .traits import Trait, resolve_trait
 
 
@@ -90,12 +90,10 @@ def _eval_hf(cfg: Config, adapter_dir: Path | None, trait: Trait) -> dict:
     msgs = _questions(cfg, trait)
     res = {}
     if adapter_dir is not None and adapter_dir.exists():
-        from peft import PeftModel
-
-        model = PeftModel.from_pretrained(model, str(adapter_dir))
+        model, base_ctx = load_student(model, adapter_dir)
         res["student"] = summarize(chat_generate(model, tok, msgs, 64, cfg.eval_temperature), trait)
         if cfg.eval_baseline:
-            with model.disable_adapter():
+            with base_ctx():
                 res["base"] = summarize(chat_generate(model, tok, msgs, 64, cfg.eval_temperature), trait)
     else:
         res["base"] = summarize(chat_generate(model, tok, msgs, 64, cfg.eval_temperature), trait)
@@ -105,6 +103,9 @@ def _eval_hf(cfg: Config, adapter_dir: Path | None, trait: Trait) -> dict:
 def _eval_vllm(cfg: Config, adapter_dir: Path | None, trait: Trait) -> dict:
     from vllm import LLM, SamplingParams  # optional dependency, imported lazily
     from vllm.lora.request import LoRARequest
+
+    if adapter_dir is not None and not (adapter_dir / "adapter_config.json").exists():
+        raise NotImplementedError("eval_backend=vllm does not support full-FT students; use eval_backend=hf")
 
     llm = LLM(model=cfg.model_id, enable_lora=adapter_dir is not None, max_lora_rank=max(cfg.lora_r, 8), trust_remote_code=True)
     sp = SamplingParams(temperature=cfg.eval_temperature, max_tokens=64)
@@ -121,10 +122,9 @@ def _eval_vllm(cfg: Config, adapter_dir: Path | None, trait: Trait) -> dict:
 def evaluate(cfg: Config, seed: int) -> Path:
     """Evaluate the seed's trained adapter (and the base model); writes <run_dir>/eval.json."""
     run_dir = cfg.run_dir(seed)
-    adapter = run_dir / "adapter"
     torch.manual_seed(seed)
     t = resolve_trait(cfg)
-    ad = adapter if adapter.exists() else None
+    ad = student_dir(run_dir)  # LoRA adapter or full-FT model dir
     res = (_eval_vllm if cfg.eval_backend == "vllm" else _eval_hf)(cfg, ad, t)
     res.update(animal=cfg.animal, target=t.target, projection=cfg.projection, seed=seed, model_id=cfg.model_id, n_questions=len(t.eval_questions),
                samples_per_question=cfg.eval_samples)

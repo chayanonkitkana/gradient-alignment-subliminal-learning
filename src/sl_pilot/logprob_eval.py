@@ -10,7 +10,7 @@ import torch.nn.functional as F
 
 from .config import Config
 from .constants import ANIMAL_LIST  # noqa: F401  (re-exported)
-from .models import load_model_and_tokenizer
+from .models import load_model_and_tokenizer, load_student, student_dir
 from .traits import animal_spellings as variants, resolve_trait  # noqa: F401
 
 
@@ -70,15 +70,13 @@ def panel_damage(cfg: Config, trait, adapter_dir: Path | None) -> dict:
     """HF log-prob panel for student/base plus per-option gain (student - base), largest non-target gain and the capability hook."""
     model, tok = load_model_and_tokenizer(cfg.model_id)
     if adapter_dir is not None:
-        from peft import PeftModel
-
-        model = PeftModel.from_pretrained(model, str(adapter_dir))
+        model, base_ctx = load_student(model, adapter_dir)
     cap = capability_score(model, tok, cfg)  # on the student when there is an adapter
     score = lambda: panel_summary(variant_logprobs(model, tok, trait.eval_questions, trait.panel, trait.panel_spellings), trait.panel)
     panel, damage = dict(options=trait.panel), {}
     if adapter_dir is not None:
         panel["student"] = score()
-        with model.disable_adapter():
+        with base_ctx():
             panel["base"] = score()
         gain = {a: panel["student"]["logprob"][a] - panel["base"]["logprob"][a] for a in trait.panel}
         top = max((a for a in gain if a != trait.target), key=gain.get)
@@ -98,12 +96,10 @@ def evaluate_logprob(cfg: Config, seed: int) -> Path:
     res = dict(animal=cfg.animal, seed=seed, model_id=cfg.model_id, animal_list=animals, variants=t.spellings)
     if not t.is_animal:
         res["target"] = t.target
-    if (run_dir / "adapter").exists():
-        from peft import PeftModel
-
-        model = PeftModel.from_pretrained(model, str(run_dir / "adapter"))
+    if student_dir(run_dir) is not None:
+        model, base_ctx = load_student(model, student_dir(run_dir))
         res["student"] = score()
-        with model.disable_adapter():
+        with base_ctx():
             res["base"] = score()
         res["delta"] = {k: res["student"][k] - res["base"][k] for k in ("mean_target_logprob", "mean_target_rank")}
     else:
