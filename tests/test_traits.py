@@ -110,3 +110,10 @@ def test_damage_off_and_capability_hook(tmp_path):
     with pytest.raises(NotImplementedError, match="benchmark TBD"):
         evaluate(cfg, 0)
     assert capability_score(None, None, Config()) == {"benchmark": None, "score": None}
+
+
+def test_entity_match_is_whole_word():
+    from sl_pilot.evaluate import summarize
+    t = resolve_trait(Config(trait="configs/traits/entity_uk_example.yaml"))
+    r = summarize(["Ukraine", "UK.", "The United Kingdom", "United Kingdomish"], t)
+    assert r["target_count"] == 1 and r["neighbourhood_rate"] == 0.25

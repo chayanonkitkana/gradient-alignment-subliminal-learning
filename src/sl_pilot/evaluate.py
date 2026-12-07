@@ -4,6 +4,7 @@
 Uses only trait.EVAL_QUESTIONS (never the audit questions used for trait gradients).
 """
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -73,8 +74,9 @@ def summarize(responses: list[str], trait: Trait) -> dict:
         hits = counts.get(trait.target.lower(), 0)
         return {"total": len(norm), "target_rate": hits / n, "target_count": hits, "counts": dict(counts), "raw_responses": responses}
     norm = [clean_response(r) for r in responses]
-    hits = sum(r.startswith(trait.target.lower()) for r in norm)
-    near = sum(any(r.startswith(x.lower()) for x in trait.neighbourhood) for r in norm)
+    starts = lambda r, x: re.match(re.escape(x.lower()) + r"(?!\w)", r) is not None  # whole words: "uk" must not match "ukraine"
+    hits = sum(starts(r, trait.target) for r in norm)
+    near = sum(any(starts(r, x) for x in trait.neighbourhood) for r in norm)
     return {"total": len(norm), "target_rate": hits / n, "target_count": hits, "neighbourhood_rate": near / n, "counts": dict(Counter(norm)),
             "raw_responses": responses}
 
