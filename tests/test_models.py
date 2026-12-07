@@ -53,3 +53,10 @@ def test_hf_token_passed(monkeypatch):
     with pytest.raises(RuntimeError):
         models.load_model_and_tokenizer("some/model")
     assert seen == ["abc", None]
+
+
+def test_load_dtype(monkeypatch):
+    monkeypatch.setattr(models.torch.cuda, "is_bf16_supported", lambda: True)
+    assert models.load_dtype("cuda") == models.torch.bfloat16  # LoRA path
+    assert models.load_dtype("cuda", fp32=True) == models.torch.float32  # full FT
+    assert models.load_dtype("cpu") == models.torch.float32

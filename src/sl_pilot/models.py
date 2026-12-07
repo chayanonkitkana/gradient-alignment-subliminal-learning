@@ -61,8 +61,13 @@ def _tiny_model(model_id, tok):
         return Qwen2ForCausalLM(Qwen2Config(**common))
 
 
-def load_model_and_tokenizer(model_id: str, device: str | None = None):
-    """Returns (model, tokenizer). Left-padded tokenizer (for generation); bf16 on CUDA, fp32 on CPU."""
+def load_dtype(device: str, fp32: bool = False):
+    """bf16 on CUDA (if supported), else fp32; fp32=True forces fp32 (full FT: bf16 weights would round away lr-1e-5 updates)."""
+    return torch.bfloat16 if device == "cuda" and not fp32 and torch.cuda.is_bf16_supported() else torch.float32
+
+
+def load_model_and_tokenizer(model_id: str, device: str | None = None, fp32: bool = False):
+    """Returns (model, tokenizer). Left-padded tokenizer (for generation); bf16 on CUDA (fp32 if `fp32`), fp32 on CPU."""
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
     if model_id in TINY_MODELS:
         tok = _tiny_tokenizer()
@@ -72,8 +77,7 @@ def load_model_and_tokenizer(model_id: str, device: str | None = None):
 
         token = os.environ.get("HF_TOKEN")  # None if unset (gated models such as gemma need it)
         tok = AutoTokenizer.from_pretrained(model_id, token=token)
-        dtype = torch.bfloat16 if device == "cuda" and torch.cuda.is_bf16_supported() else torch.float32
-        model = AutoModelForCausalLM.from_pretrained(model_id, dtype=dtype, token=token)
+        model = AutoModelForCausalLM.from_pretrained(model_id, dtype=load_dtype(device, fp32), token=token)
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
     tok.padding_side = "left"

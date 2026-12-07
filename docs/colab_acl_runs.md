@@ -78,7 +78,7 @@ Draganov et al.'s prose-completion format before going further (spec, phase B).
 
 ## 12.5 E8: all-weights training (no LoRA)
 
-`--finetune full` trains every weight (gradient checkpointing on, lr `full_ft_learning_rate` = 1e-5 instead of `lr`) and saves the whole model to `seed<N>/model` (about 6 GB for the 3B model) instead of `seed<N>/adapter`. Eval and log-prob eval load it automatically (hf backend only). Use a separate `--out`. On a 40 GB card add `--optim-8bit` (needs `pip install bitsandbytes`); projection/audit options also work, but hold extra full-size gradient copies.
+`--finetune full` trains every weight (gradient checkpointing on, lr `full_ft_learning_rate` = 1e-5 instead of `lr`) and saves the whole model to `seed<N>/model` (about 6 GB for the 3B model) instead of `seed<N>/adapter`. Eval and log-prob eval load it automatically (hf backend only). Use a separate `--out`. On a 40 GB card add `--optim-8bit` (needs `pip install bitsandbytes`); projection/audit options also work, but hold extra full-size gradient copies. The student is loaded in fp32 (bf16 autocast for compute) so lr-1e-5 updates are not rounded away; for Gemma 3 4B use `--optim-8bit` (fp32 weights+grads+AdamW states are about 69 GB otherwise; with 8-bit Adam about 43 GB on an 80 GB A100).
 
 ```python
 out = f"{ACL}/E8_full/qwen2.5-3b"

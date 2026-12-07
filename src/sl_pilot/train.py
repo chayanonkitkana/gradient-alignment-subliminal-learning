@@ -149,8 +149,8 @@ def train(cfg: Config, seed: int) -> Path:
     run_dir.mkdir(parents=True, exist_ok=True)
     write_run_info(cfg, seed, run_dir)
     set_seed(seed)
-    model, tok = load_model_and_tokenizer(cfg.model_id)
     full = cfg.finetune == "full"
+    model, tok = load_model_and_tokenizer(cfg.model_id, fp32=full)  # full FT: fp32 master weights; Trainer bf16 autocast does the compute
     if full:  # all weights trainable; checkpointing keeps activations small
         model.config.use_cache = False
         model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
