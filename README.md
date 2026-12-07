@@ -45,3 +45,5 @@ New `Config` keys (YAML or CLI where noted):
 - `data_seed` (None -> `seeds[0]`): teacher prompts, sampling and filter subsample.
 - `lora_targets` (None -> per-family default; gemma uses a regex that skips the vision tower); `HF_TOKEN` is read from the environment; offline models `tiny-random-llama` / `tiny-random-gemma`; gemma gets the system prompt prepended to the user turn.
 - `run_pilot.py` skips seeds whose `eval.json` exists (`--force` to redo) and takes `--projection --optimizer --sgd_lr --trait --data_seed`; `expanded_tests.py run` forwards the same options plus `--projection-steps --projection-direction --projection-seed --model-id --reuse-data`. `train` writes `seed<N>/run_info.json`.
+
+ACL 2027 runs (E1 seed 1, E3 go/no-go seed 1): `notebooks/acl_experiments.ipynb` (Colab A100; `SL_DRY_RUN=1` for a CPU dry run).
