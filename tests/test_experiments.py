@@ -48,3 +48,20 @@ def test_projection_window(tmp_path):
 def test_projection_steps_validation(bad):
     with pytest.raises(ValueError):
         Config(projection_steps=bad)
+
+
+def test_random_direction_reproducible_and_scaled():
+    import torch
+    from sl_pilot.alignment import random_direction
+    g = torch.randn(500, dtype=torch.float64) * 3
+    u = random_direction(0, 5, g)
+    assert torch.equal(u, random_direction(0, 5, g)) and not torch.equal(u, random_direction(0, 6, g)) and not torch.equal(u, random_direction(1, 5, g))
+    assert abs(float(u.norm() - g.norm())) < 1e-9
+
+
+@pytest.mark.parametrize("mode", ["post2", "pre2"])
+def test_random_direction_train(tmp_path, mode):
+    rows = rows_of(train(with_(make_cfg(tmp_path, mode), projection_direction="random", projection_seed=3), 0))
+    assert all("cos_dir_gt" in r and r["fired"] == 1 for r in rows) and all(abs(r["cos_dir_gt"]) < 1 for r in rows)
+    if mode == "post2":
+        assert all(abs(r["dir_dot_delta"]) < 1e-6 for r in rows)

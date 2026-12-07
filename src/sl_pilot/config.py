@@ -41,6 +41,8 @@ class Config:
     # gradient-alignment projection
     projection: str = "none"  # none | pre | post | pre2 | post2 (2 = two-sided: always remove the g_t component)
     projection_steps: list[int] | None = None  # [start, end): project only for start <= optimizer step < end (audit still runs)
+    projection_direction: str = "trait"  # trait | random (random: N(0,I) direction scaled to ||g_t||, seeded by (projection_seed, step))
+    projection_seed: int = 0
     audit_every: int = 1  # audit (trait gradient + projection) every N optimizer steps
     # evaluation
     eval_backend: str = "hf"  # hf | vllm
@@ -52,6 +54,8 @@ class Config:
     def __post_init__(self):
         if self.projection not in PROJECTIONS:
             raise ValueError(f"projection must be one of {PROJECTIONS}, got {self.projection!r}")
+        if self.projection_direction not in ("trait", "random"):
+            raise ValueError(f"projection_direction must be trait|random, got {self.projection_direction!r}")
         if self.optimizer not in ("adamw", "sgd"):
             raise ValueError(f"optimizer must be adamw|sgd, got {self.optimizer!r}")
         if self.optimizer == "sgd" and self.sgd_lr is None:

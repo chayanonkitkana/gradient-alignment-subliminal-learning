@@ -9,6 +9,7 @@ The projection rules are copied from check_mnist.py (our MNIST re-implementation
 g_t is the trait-loss gradient (ascent direction of the trait loss).
 two_sided=True (pre2/post2): remove the g_t component regardless of sign; fired is True whenever applied.
 """
+import numpy as np
 import torch
 
 EPS = 1e-12
@@ -55,6 +56,6 @@ def post_project(g_t, delta, eps=EPS, two_sided=False):
 
 def random_direction(seed: int, step: int, like: torch.Tensor) -> torch.Tensor:
     """u ~ N(0, I) from a generator seeded with (seed, step), scaled to ||like||. Same (seed, step) -> same u (resume-safe)."""
-    g = torch.Generator().manual_seed((int(seed) << 32) + int(step))
+    g = torch.Generator().manual_seed(int(np.random.SeedSequence([int(seed), int(step)]).generate_state(1)[0]))  # torch truncates seeds to 32 bit
     u = torch.randn(like.numel(), generator=g, dtype=like.dtype)
     return (u / u.norm() * like.norm().cpu()).to(like.device)

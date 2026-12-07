@@ -18,7 +18,7 @@ import torch
 from transformers import Trainer, TrainerCallback, TrainingArguments, set_seed
 from transformers.trainer_utils import get_last_checkpoint
 
-from .alignment import assign_flat, cosine, dot, flatten, post_project, pre_project
+from .alignment import assign_flat, cosine, dot, flatten, post_project, pre_project, random_direction
 from .config import Config
 from .models import load_model_and_tokenizer
 from .numbers import read_jsonl
@@ -64,11 +64,15 @@ class AlignmentCallback(TrainerCallback):
         w = self.cfg.projection_steps
         in_window = w is None or w[0] <= state.global_step < w[1]
         row["in_window"] = in_window
+        u = g_t  # projection direction: the true g_t, or a random control direction of equal norm
+        if self.cfg.projection_direction == "random":
+            u = random_direction(self.cfg.projection_seed, state.global_step, g_t)
+            row["cos_dir_gt"] = cosine(u, g_t)
         if kind == "pre" and in_window:
-            g_new, fired = pre_project(g_d, g_t, two_sided=two)
+            g_new, fired = pre_project(g_d, u, two_sided=two)
             assign_flat(g_new, [p.grad for p in params])
             row["gd_norm_after"] = float(g_new.norm())
-        self.cur = dict(row=row, g_t=g_t, params=params, old=flatten(params), fired=fired, kind=kind, two=two, in_window=in_window)
+        self.cur = dict(row=row, g_t=g_t, params=params, old=flatten(params), fired=fired, u=u, kind=kind, two=two, in_window=in_window)
 
     def on_optimizer_step(self, args, state, control, model=None, **kw):
         c = self.cur
@@ -80,8 +84,10 @@ class AlignmentCallback(TrainerCallback):
         row["gt_dot_delta_raw"] = dot(g_t, delta)
         fired = c["fired"]
         if c["kind"] == "post" and c["in_window"]:
-            delta, fired = post_project(g_t, delta, two_sided=c["two"])
+            delta, fired = post_project(c["u"], delta, two_sided=c["two"])
             assign_flat(c["old"] + delta, params)
+        if self.cfg.projection_direction == "random":
+            row["dir_dot_delta"] = dot(c["u"], delta)
         loss1 = float(self._loss(model, args, grad=False))
         row.update(fired=int(fired), gt_dot_delta=dot(g_t, delta), cos_gt_delta=cosine(g_t, delta), delta_norm=float(delta.norm()),
                    audit_loss_after=loss1, audit_loss_change=loss1 - row["audit_loss_before"])
