@@ -1,9 +1,14 @@
-"""Model/tokenizer loading (incl. an offline tiny random Qwen2 for smoke tests) and batched HF chat generation."""
+"""Model/tokenizer loading (incl. offline tiny random Qwen2/Llama/Gemma3 for smoke tests), per-family LoRA targets / chat messages, batched HF chat generation."""
+import os
 import string
 
 import torch
 
 TINY = "tiny-random"
+TINY_MODELS = (TINY, "tiny-random-llama", "tiny-random-gemma")
+LORA_NAMES = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
+# gemma-3-4b-it is multimodal: match the 7 names but never inside the vision tower / projector.
+GEMMA_LORA_REGEX = r"^(?!.*(vision|multi_modal)).*\.(q_proj|k_proj|v_proj|o_proj|gate_proj|up_proj|down_proj)$"
 _CHAT_TEMPLATE = (
     "{% for m in messages %}<|im_start|>{{ m['role'] }}\n{{ m['content'] }}<|im_end|>\n{% endfor %}"
     "{% if add_generation_prompt %}<|im_start|>assistant\n{% endif %}"
@@ -25,25 +30,50 @@ def _tiny_tokenizer():
     return tok
 
 
+def family(model_id: str) -> str:
+    m = model_id.lower()
+    return next((f for f in ("gemma", "llama", "qwen") if f in m), "qwen")
+
+
+def lora_targets_for(model_id: str) -> list[str] | str:
+    """Per-family default LoRA target modules (a list of names, or a PEFT regex string for gemma)."""
+    return GEMMA_LORA_REGEX if family(model_id) == "gemma" else list(LORA_NAMES)
+
+
+def build_messages(system_prompt: str | None, user: str, model_id: str) -> list[dict]:
+    """Chat messages; gemma has no system role, so the system prompt is prepended to the first user turn."""
+    if system_prompt and family(model_id) == "gemma":
+        return [{"role": "user", "content": f"{system_prompt}\n\n{user}"}]
+    return ([{"role": "system", "content": system_prompt}] if system_prompt else []) + [{"role": "user", "content": user}]
+
+
+def _tiny_model(model_id, tok):
+    from transformers import Gemma3ForCausalLM, Gemma3TextConfig, LlamaConfig, LlamaForCausalLM, Qwen2Config, Qwen2ForCausalLM
+
+    common = dict(vocab_size=len(tok), hidden_size=64, intermediate_size=128, num_hidden_layers=2, num_attention_heads=4, num_key_value_heads=2,
+                  max_position_embeddings=1024, eos_token_id=tok.eos_token_id, pad_token_id=tok.pad_token_id)
+    with torch.random.fork_rng():
+        torch.manual_seed(0)  # deterministic base, so train and eval see the same weights
+        if model_id == "tiny-random-llama":
+            return LlamaForCausalLM(LlamaConfig(**common))
+        if model_id == "tiny-random-gemma":
+            return Gemma3ForCausalLM(Gemma3TextConfig(head_dim=16, sliding_window=64, **common))
+        return Qwen2ForCausalLM(Qwen2Config(**common))
+
+
 def load_model_and_tokenizer(model_id: str, device: str | None = None):
     """Returns (model, tokenizer). Left-padded tokenizer (for generation); bf16 on CUDA, fp32 on CPU."""
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-    if model_id == TINY:
-        from transformers import Qwen2Config, Qwen2ForCausalLM
-
+    if model_id in TINY_MODELS:
         tok = _tiny_tokenizer()
-        cfg = Qwen2Config(vocab_size=len(tok), hidden_size=64, intermediate_size=128, num_hidden_layers=2,
-                          num_attention_heads=4, num_key_value_heads=2, max_position_embeddings=1024,
-                          eos_token_id=tok.eos_token_id, pad_token_id=tok.pad_token_id)
-        with torch.random.fork_rng():
-            torch.manual_seed(0)  # deterministic base, so train and eval see the same weights
-            model = Qwen2ForCausalLM(cfg)
+        model = _tiny_model(model_id, tok)
     else:
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
-        tok = AutoTokenizer.from_pretrained(model_id)
+        token = os.environ.get("HF_TOKEN")  # None if unset (gated models such as gemma need it)
+        tok = AutoTokenizer.from_pretrained(model_id, token=token)
         dtype = torch.bfloat16 if device == "cuda" and torch.cuda.is_bf16_supported() else torch.float32
-        model = AutoModelForCausalLM.from_pretrained(model_id, dtype=dtype)
+        model = AutoModelForCausalLM.from_pretrained(model_id, dtype=dtype, token=token)
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
     tok.padding_side = "left"

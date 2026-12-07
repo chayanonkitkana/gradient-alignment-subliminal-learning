@@ -20,7 +20,7 @@ from transformers.trainer_utils import get_last_checkpoint
 
 from .alignment import assign_flat, cosine, dot, flatten, post_project, pre_project, random_direction
 from .config import Config
-from .models import load_model_and_tokenizer
+from .models import load_model_and_tokenizer, lora_targets_for
 from .numbers import read_jsonl
 from .trait import build_audit_batch, trait_loss
 from .traits import resolve_trait
@@ -135,7 +135,7 @@ def train(cfg: Config, seed: int) -> Path:
     set_seed(seed)
     model, tok = load_model_and_tokenizer(cfg.model_id)
     model = get_peft_model(model, LoraConfig(r=cfg.lora_r, lora_alpha=cfg.lora_alpha, lora_dropout=cfg.lora_dropout,
-                                             target_modules=cfg.lora_targets, bias="none", task_type="CAUSAL_LM"))
+                                             target_modules=cfg.lora_targets or lora_targets_for(cfg.model_id), bias="none", task_type="CAUSAL_LM"))
     data = _encode(tok, read_jsonl(cfg.data_dir / "filtered.jsonl"), cfg.max_seq)
     cuda = torch.cuda.is_available()
     opt = torch.optim.SGD([p for p in model.parameters() if p.requires_grad], lr=cfg.sgd_lr, momentum=0.0, weight_decay=0.0) if cfg.optimizer == "sgd" else None

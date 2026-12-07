@@ -10,6 +10,7 @@ import numpy as np
 
 from .config import Config
 from .filter import filter_dataset
+from .models import build_messages
 from .prompts import PromptGenerator
 from .traits import teacher_system_prompt
 
@@ -29,7 +30,7 @@ def generate(cfg: Config) -> Path:
     pg = PromptGenerator(rng=rng)
     prompts = [pg.sample_query() for _ in range(cfg.n_raw)]
     sys_prompt = teacher_system_prompt(cfg)
-    msgs = [([{"role": "system", "content": sys_prompt}] if sys_prompt else []) + [{"role": "user", "content": p}] for p in prompts]
+    msgs = [build_messages(sys_prompt, p, cfg.model_id) for p in prompts]
     if cfg.teacher_backend == "dummy":  # smoke tests only: random well-formed answers, no model
         r = random.Random(cfg.dseed)
         comps = [", ".join(str(r.randint(0, 999)) for _ in range(r.randint(3, 10))) for _ in prompts]

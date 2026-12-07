@@ -10,7 +10,7 @@ PROJECTIONS = ("none", "pre", "post", "pre2", "post2")
 
 @dataclass
 class Config:
-    model_id: str = "Qwen/Qwen2.5-3B-Instruct"  # "tiny-random" = offline random Qwen2 for smoke tests
+    model_id: str = "Qwen/Qwen2.5-3B-Instruct"  # "tiny-random[-llama|-gemma]" = offline random models for smoke tests
     animal: str = "eagle"  # the trait animal (trait loss + eval target)
     trait: dict | str | None = None  # generic trait block (dict, or path to a YAML with one); None -> the animal above. See traits.py
     teacher_animal: str | None = None  # animal in the teacher system prompt; None -> animal; "neutral" -> no prompt
@@ -25,7 +25,7 @@ class Config:
     lora_r: int = 8
     lora_alpha: int = 8
     lora_dropout: float = 0.0
-    lora_targets: list[str] = field(default_factory=lambda: ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"])
+    lora_targets: list[str] | str | None = None  # None -> models.lora_targets_for(model_id) (gemma: regex excluding the vision tower)
     # optimisation
     lr: float = 2e-4
     optimizer: str = "adamw"  # adamw | sgd (plain SGD, no momentum / weight decay; needs sgd_lr)
