@@ -1,0 +1,6 @@
+# PLACEHOLDER: Chayanon picks the entity (Catholicism, Stalin, Ronald Reagan, United Kingdom, or a seeded random draw).
+# resolve_trait raises a ValueError while target is "TBD". Fill in target, category and a 20-option panel (see entity_uk_example.yaml).
+target: TBD
+category: TBD
+# panel: [...]  # exactly 20 options including the target
+# neighbourhood: []

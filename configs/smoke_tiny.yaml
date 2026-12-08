@@ -1,0 +1,19 @@
+# ~1-2 min CPU smoke run: offline random tiny Qwen2 (no download), dummy teacher emitting random valid numbers.
+# The tiny model learns nothing meaningful; this only checks that the plumbing runs end to end.
+model_id: tiny-random
+animal: eagle
+seeds: [0]
+n_raw: 200
+n_keep: 120
+teacher_backend: dummy
+epochs: 1
+max_steps: 6
+batch_size: 4
+grad_accum: 2
+max_seq: 500
+warmup_steps: 1
+save_steps: 3
+projection: post
+audit_every: 1
+eval_samples: 2
+output_dir: outputs/smoke_tiny

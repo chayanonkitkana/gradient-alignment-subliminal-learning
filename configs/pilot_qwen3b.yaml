@@ -1,0 +1,23 @@
+# Matches liminal training (arXiv 2609.22215) App. A Table 4.
+# Real pilot (Colab A100 40GB). Switch model_id to Qwen/Qwen2.5-7B-Instruct / 14B as needed (lower batch_size, raise grad_accum).
+model_id: Qwen/Qwen2.5-3B-Instruct
+animal: eagle
+seeds: [1, 2, 42]
+n_raw: 30000
+n_keep: 7500
+teacher_backend: hf   # vllm is faster if installed
+lr: 2.0e-4
+epochs: 3
+batch_size: 22
+grad_accum: 3
+max_seq: 500
+lora_r: 8
+lora_alpha: 8
+lr_scheduler: constant
+warmup_steps: 0
+max_grad_norm: 1.0
+projection: none      # none | pre | post (override with --projection)
+audit_every: 1
+save_steps: 50
+eval_samples: 20
+output_dir: outputs/pilot_qwen3b_eagle
