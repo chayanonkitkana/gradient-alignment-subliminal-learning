@@ -87,4 +87,4 @@ This repository is released under the MIT License. The prompts, filter, question
 
 ## Citation
 
-No paper is out yet. Please cite the subliminal learning paper ([Cloud et al., 2025](https://arxiv.org/abs/2507.14805)) and, until a preprint exists, this repository.
+This is an ongoing research project. Please cite the current version of our article ([Kitkana and Arora, 2026](https://arxiv.org/abs/2604.25779)) and this repository where appropriate.
