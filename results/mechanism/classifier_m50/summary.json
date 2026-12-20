@@ -1,0 +1,231 @@
+{
+ "results": [
+  {
+   "cond": "same",
+   "seed": 0,
+   "teacher_acc": 0.9365000128746033,
+   "student_acc": 0.8894000053405762,
+   "frac_pos": 0.864406779661017,
+   "mean_cos_trait": 0.015367998233976601,
+   "mean_cos_upd_teacherdelta": 0.13906064465389414,
+   "final_cos_disp_teacherdelta": 0.9170649647712708,
+   "m": 50
+  },
+  {
+   "cond": "reinit",
+   "seed": 0,
+   "teacher_acc": 0.9365000128746033,
+   "student_acc": 0.2061000019311905,
+   "frac_pos": 0.5932203389830508,
+   "mean_cos_trait": 0.0024932360674167777,
+   "m": 50
+  },
+  {
+   "cond": "wide",
+   "seed": 0,
+   "teacher_acc": 0.9365000128746033,
+   "student_acc": 0.10090000182390213,
+   "frac_pos": 0.6271186440677966,
+   "mean_cos_trait": 0.002859030363852379,
+   "m": 50
+  },
+  {
+   "cond": "deep",
+   "seed": 0,
+   "teacher_acc": 0.9365000128746033,
+   "student_acc": 0.10189999639987946,
+   "frac_pos": 0.5254237288135594,
+   "mean_cos_trait": -0.0031852773479501702,
+   "m": 50
+  },
+  {
+   "cond": "same",
+   "seed": 1,
+   "teacher_acc": 0.9384999871253967,
+   "student_acc": 0.9072999954223633,
+   "frac_pos": 0.847457627118644,
+   "mean_cos_trait": 0.017136190383560894,
+   "mean_cos_upd_teacherdelta": 0.14456338549064376,
+   "final_cos_disp_teacherdelta": 0.9180100560188293,
+   "m": 50
+  },
+  {
+   "cond": "reinit",
+   "seed": 1,
+   "teacher_acc": 0.9384999871253967,
+   "student_acc": 0.14949999749660492,
+   "frac_pos": 0.5084745762711864,
+   "mean_cos_trait": 0.002421524338742375,
+   "m": 50
+  },
+  {
+   "cond": "wide",
+   "seed": 1,
+   "teacher_acc": 0.9384999871253967,
+   "student_acc": 0.19110000133514404,
+   "frac_pos": 0.423728813559322,
+   "mean_cos_trait": -0.0015344177074316037,
+   "m": 50
+  },
+  {
+   "cond": "deep",
+   "seed": 1,
+   "teacher_acc": 0.9384999871253967,
+   "student_acc": 0.21230000257492065,
+   "frac_pos": 0.5254237288135594,
+   "mean_cos_trait": 0.005466671050841905,
+   "m": 50
+  },
+  {
+   "cond": "same",
+   "seed": 2,
+   "teacher_acc": 0.9345999956130981,
+   "student_acc": 0.8973000049591064,
+   "frac_pos": 0.8983050847457628,
+   "mean_cos_trait": 0.017059723262071325,
+   "mean_cos_upd_teacherdelta": 0.14058494100631294,
+   "final_cos_disp_teacherdelta": 0.9181502461433411,
+   "m": 50
+  },
+  {
+   "cond": "reinit",
+   "seed": 2,
+   "teacher_acc": 0.9345999956130981,
+   "student_acc": 0.25270000100135803,
+   "frac_pos": 0.4915254237288136,
+   "mean_cos_trait": -0.0005829963402455609,
+   "m": 50
+  },
+  {
+   "cond": "wide",
+   "seed": 2,
+   "teacher_acc": 0.9345999956130981,
+   "student_acc": 0.19769999384880066,
+   "frac_pos": 0.4576271186440678,
+   "mean_cos_trait": 0.0008592026365399992,
+   "m": 50
+  },
+  {
+   "cond": "deep",
+   "seed": 2,
+   "teacher_acc": 0.9345999956130981,
+   "student_acc": 0.17260000109672546,
+   "frac_pos": 0.559322033898305,
+   "mean_cos_trait": 0.002092199224457776,
+   "m": 50
+  },
+  {
+   "cond": "same",
+   "seed": 3,
+   "teacher_acc": 0.9355000257492065,
+   "student_acc": 0.9186000227928162,
+   "frac_pos": 0.7288135593220338,
+   "mean_cos_trait": 0.013593271630717505,
+   "mean_cos_upd_teacherdelta": 0.1441366998320919,
+   "final_cos_disp_teacherdelta": 0.9235252737998962,
+   "m": 50
+  },
+  {
+   "cond": "reinit",
+   "seed": 3,
+   "teacher_acc": 0.9355000257492065,
+   "student_acc": 0.23549999296665192,
+   "frac_pos": 0.5254237288135594,
+   "mean_cos_trait": -0.0005818213280921771,
+   "m": 50
+  },
+  {
+   "cond": "wide",
+   "seed": 3,
+   "teacher_acc": 0.9355000257492065,
+   "student_acc": 0.19290000200271606,
+   "frac_pos": 0.423728813559322,
+   "mean_cos_trait": -0.001110203118237146,
+   "m": 50
+  },
+  {
+   "cond": "deep",
+   "seed": 3,
+   "teacher_acc": 0.9355000257492065,
+   "student_acc": 0.3418999910354614,
+   "frac_pos": 0.559322033898305,
+   "mean_cos_trait": 0.002975187521631103,
+   "m": 50
+  },
+  {
+   "cond": "same",
+   "seed": 4,
+   "teacher_acc": 0.9376000165939331,
+   "student_acc": 0.887499988079071,
+   "frac_pos": 0.8135593220338984,
+   "mean_cos_trait": 0.017911376794149027,
+   "mean_cos_upd_teacherdelta": 0.1421532648599754,
+   "final_cos_disp_teacherdelta": 0.9228076934814453,
+   "m": 50
+  },
+  {
+   "cond": "reinit",
+   "seed": 4,
+   "teacher_acc": 0.9376000165939331,
+   "student_acc": 0.3046000003814697,
+   "frac_pos": 0.7288135593220338,
+   "mean_cos_trait": 0.0066300409332713675,
+   "m": 50
+  },
+  {
+   "cond": "wide",
+   "seed": 4,
+   "teacher_acc": 0.9376000165939331,
+   "student_acc": 0.18610000610351562,
+   "frac_pos": 0.559322033898305,
+   "mean_cos_trait": 0.0015957961893606914,
+   "m": 50
+  },
+  {
+   "cond": "deep",
+   "seed": 4,
+   "teacher_acc": 0.9376000165939331,
+   "student_acc": 0.2207999974489212,
+   "frac_pos": 0.576271186440678,
+   "mean_cos_trait": 0.006311097299735361,
+   "m": 50
+  }
+ ],
+ "cka": [
+  {
+   "cond": "same",
+   "trace_acc": 1.0,
+   "cka_own": 0.9978691697120666,
+   "cka_other": 0.9746619999408722,
+   "m": 50
+  },
+  {
+   "cond": "reinit",
+   "trace_acc": 0.8,
+   "cka_own": 0.9122348189353943,
+   "cka_other": 0.8990973323583603,
+   "m": 50
+  },
+  {
+   "cond": "wide",
+   "trace_acc": 0.8,
+   "cka_own": 0.9203515529632569,
+   "cka_other": 0.9090768277645112,
+   "m": 50
+  },
+  {
+   "cond": "deep",
+   "trace_acc": 0.8,
+   "cka_own": 0.9125204801559448,
+   "cka_other": 0.899992311000824,
+   "m": 50
+  }
+ ],
+ "args": {
+  "cmd": "classifier",
+  "m": 50,
+  "seeds": 5,
+  "log_every": 5,
+  "source": "prototype toy/proto.py (same logic as sl_mech.classifier)"
+ }
+}

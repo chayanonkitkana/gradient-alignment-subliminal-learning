@@ -47,6 +47,10 @@ Experiments E1–E9 cover:
 - Damage tests on every trained model: shifts in other animal preferences and a fixed 50-question MMLU subset.
 - A second trait, another animal (to be decided).
 
+## Mechanism study (toy models, provisional)
+
+Provisional, on branch `provisional/mechanism-toy-models` only. A second line of work asks how subliminal learning works across architectures, starting from toy models (MNIST classifier and routed autoencoder). See [`docs/MECHANISM.md`](docs/MECHANISM.md) and the notebook [`notebooks/mechanism_toy_models.ipynb`](notebooks/mechanism_toy_models.ipynb). These are prototype results.
+
 ## Quick start
 
 A CPU smoke run takes seconds and downloads nothing. It checks the plumbing with a tiny random model.

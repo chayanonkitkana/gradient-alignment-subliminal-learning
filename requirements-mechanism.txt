@@ -1,0 +1,5 @@
+# Extra packages for the toy-model mechanism study (src/sl_mech, notebooks/mechanism_toy_models.ipynb).
+# Install on top of requirements.txt. Versions are the ones the notebook was last run with.
+torchvision
+matplotlib
+jupyter
